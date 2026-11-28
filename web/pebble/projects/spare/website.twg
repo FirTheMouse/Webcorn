@@ -1,0 +1,16 @@
+inlined text_theme {
+    "font-size" : "0.76rem";
+    "font-weight" : "600";
+    "color" : "rgb(80,80,80)";
+    "font-family" : "system-ui, sans-serif";
+}
+route "" {
+    div {
+        "display" : "flex";
+        "min-height" : "100vh";
+        "background-color" : "whitesmoke";
+        text "Hello world" {text_theme;}
+        Object obj;
+        obj.get("Does not exist");
+    }
+}

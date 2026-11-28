@@ -82,3 +82,7 @@ cd build
 cmake ..
 make
 
+
+
+
+rsync -av root@5.161.252.243:~/webcorn/web/electionmadness/ /Users/jacksonconners/VSCode/Webcorn/emclasses2/

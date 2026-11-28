@@ -77,7 +77,540 @@ void standard_header {
         }
         @keyframes skeleton_pulse { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
     ";
+    style "
+        .ER_black{color:#878787}.ER_red{color:#d75959}.ER_green{color:#0dbc79}.ER_yellow{color:#e5e510}.ER_blue{color:#4e8ed3}.ER_magenta{color:#c353c3}.ER_cyan{color:#11a8cd}.ER_white{color:#e5e5e5}
+        .ER_bright_black{color:#848484}.ER_bright_red{color:#f14c4c}.ER_bright_green{color:#23d18b}.ER_bright_yellow{color:#f5f543}.ER_bright_blue{color:#3b8eea}.ER_bright_magenta{color:#d670d6}.ER_bright_cyan{color:#29b8db}.ER_bright_white{color:#e5e5e5}
+        .ER_bg_black{background-color:#878787}.ER_bg_red{background-color:#cd3131}.ER_bg_green{background-color:#0dbc79}.ER_bg_yellow{background-color:#e5e510}.ER_bg_blue{background-color:#2472c8}.ER_bg_magenta{background-color:#bc3fbc}.ER_bg_cyan{background-color:#11a8cd}.ER_bg_white{background-color:#e5e5e5}
+        .ER_bg_bright_black{background-color:#848484}.ER_bg_bright_red{background-color:#f14c4c}.ER_bg_bright_green{background-color:#23d18b}.ER_bg_bright_yellow{background-color:#f5f543}.ER_bg_bright_blue{background-color:#3b8eea}.ER_bg_bright_magenta{background-color:#d670d6}.ER_bg_bright_cyan{background-color:#29b8db}.ER_bg_bright_white{background-color:#e5e5e5}
+        .ER_bold{font-weight:bold}.ER_italic{font-style:italic}.ER_underline{text-decoration:underline}.ER_c18{color:#8787c7!important}
+    ";
     script read_file("web/webcorn.js");
+}
+
+
+
+##
+    global string guestid;
+    global Object user;
+    global ColColCol class;
+
+
+    global void sync_class(string classcode) {
+        Ptr class_cache = cache["Classes"]["Lookup"];
+        class = deadptr;
+        class_cache.try_read_forever_then {
+            if(class_cache.has(classcode)) {
+                class = class_cache[classcode];
+            }
+        }
+        if(!is_live(class)) {
+            Ptr class_database = database["Classes"]["Lookup"];
+            class_database.try_read_forever_then {
+                if(class_database.has(classcode)) {
+                    class = load_subunit(class_database[classcode]);
+                    class.clear_all_locks;
+                }
+            }
+            if(is_live(class)) {
+                class_cache.try_lock_forever_then { 
+                    if(!class_cache.has(classcode)) {
+                        class_cache.put(classcode, class); 
+                    }
+                }
+            }
+        }
+    }
+    global void sync_user_no_class() {
+        user = deadptr;
+        if(is_live(class)) {
+            guestid = get_cookie(current_request,"guestid");
+            ColCol users = class["Users"];
+            users.try_read_forever_then {
+                if(users.has(guestid)) {
+                    user = users[guestid];
+                } else {
+                    user = deadptr;
+                }
+            }
+        } else {
+            print(red("Class "+classcode+" was not found"));
+        }
+    }
+    global void sync_user_provide_cookie(string provided_guestid) {
+        user = deadptr;
+        if(is_live(class)) {
+            guestid = provided_guestid;
+            ColCol users = class["Users"];
+            users.try_read_forever_then {
+                if(users.has(guestid)) {
+                    user = users[guestid];
+                } else {
+                    user = deadptr;
+                }
+            }
+        } else {
+            print(red("Class "+classcode+" was not found"));
+        }
+    }
+    global void sync_user() {
+        string classcode = get_cookie(current_request,"classcode");
+        if(classcode.length==0) {
+            classcode = "GLOBAL";
+        }
+        sync_class(classcode);
+        sync_user_no_class;
+    }
+    global void sync_with_database() {
+        if(!has_state) {
+            sync_user;
+            if(is_live(class)) {
+                ColCol users = class["Users"];
+                if(!is_live(user)) {
+                    guestid = generate_token;
+                    response.append("HTTP/1.1 200 OK\r\n");
+                    response.append("Content-Type: text/html\r\n");
+                    response.append("Set-Cookie: guestid="+guestid+"; path=/; SameSite=Lax\r\n");
+                    users.try_lock_forever_then {
+                        user = users.Object().register(guestid);
+                    }
+                }
+            } else {
+                print(red("Unable to sync with database because no valid class was provided"));
+            }
+        }
+    }   
+##
+
+route join {
+    standard_header;
+    div {
+        "display": "flex";
+        "align-items" : "center";
+        "justify-content": "center";
+        "flex-direction" : "column";
+        "min-height" : "100vh";
+        background_theme;
+        if(request_arg.length>0) {
+            string classcode = request_arg;
+            sync_class(classcode);
+            if(is_live(class)) {
+                response.append("HTTP/1.1 200 OK\r\n");
+                response.append("Content-Type: text/html\r\n");
+                response.append("Set-Cookie: classcode="+classcode+"; path=/; SameSite=Lax\r\n");
+                text "Registered to "+classcode {"font-size" : "2rem"; text_theme;}
+                text "Please log in or register" {"font-size" : "2rem"; text_theme;}
+                button {
+                    "background-color" : "gainsboro";
+                    standard_button_theme;
+                    text "To login" {"font-size" : "1.2rem";}
+                    "onclick" : "window.location.href = '/login'";
+                }
+            } else {
+                text "Class "+classcode+" not found" {"font-size" : "2rem"; text_theme;}
+            }
+        }
+    } 
+}
+
+route login {
+    div {
+        standard_header;
+        background_theme;
+
+        response.append("HTTP/1.1 200 OK\r\n");
+        response.append("Content-Type: text/html\r\n");
+        response.append("Cache-Control: no-store\r\n");
+        sync_user;
+
+        string classcode_cookie = get_cookie(current_request,"classcode");
+        if(classcode_cookie.length==0) {
+            classcode_cookie = "GLOBAL";
+        }      
+
+        bool user_registered = false;
+        if(is_live(user)) {
+            user.as(ColCol).try_read_forever_then {
+                user_registered = user.?password;
+            }   
+        }
+ 
+        div {
+            "display" : "flex";
+            "min-height" : "100vh";
+                div {
+                    "flex" : "1";
+                    "display" : "flex";
+                    "flex-direction" : "column-reverse";
+                    "justify-content" : "center";
+                    "align-items" : "center";
+                    "position" : "relative"; 
+                        div {
+                            "id" : "login_body";
+                            "opacity" : "100";
+                            "display" : "flex";
+                            "justify-content" : "center";
+                            "align-items" : "center";
+                            "flex-direction" : "column";
+                            "width" : "100%";
+                            "max-width" : "700px";
+                            "height" : "auto";
+                            "min-height" : "230px";
+                            "padding" : "8px";
+                            "gap" : "12px";
+                            card_theme;
+                            "border-radius" : "12px";
+                            "box-shadow" : "0 4px 24px rgba(0,0,0,0.08)";
+                            "position" : "relative";
+                            "z-index" : "2";
+                  
+                            hoisted div login_buttons {
+                                "display" : "flex";
+                                "justify-content" : "center";
+                                "align-items" : "center";
+                                "flex-direction" : "column";
+                                "width" : "100%";
+                                "height" : "100%";
+
+                                text "Election Madness" {"font-size" : "min(60px, 8vw)"; "font-weight" : "600"; "margin" : "12px"; text_theme;}
+                                
+                                div {
+                                    "display" : "flex";
+                                    "width" : "100%";
+                                    "padding" : "10px";
+                                    "gap" : "12px";
+
+                                    stateless template div loginbtn(string label, string behaviour) {
+                                        button {
+                                            "border" : "none";
+                                            "border-radius" : "8px";
+                                            "width" : "50%";
+                                            "height" : "35px";
+                                            "background-color" : "rgb(60,100,200)";
+                                            text label {"margin" : "5px"; "color" : "white"; text_theme;}
+                                            "onclick" : behaviour;
+                                        }
+                                    }
+                                    
+                                    if(user_registered) {
+                                        loginbtn("Back",capture(
+                                        ){
+                                            emit_js("
+                                                window.location.href = '/';
+                                            ");
+                                        });
+                                        loginbtn("Logout",capture(
+                                            js_do("apply_theme(this,"+js_lit(skeleton_pulse.emit)+");")
+                                        ){
+                                            response.append("HTTP/1.1 200 OK\r\n");
+                                            response.append("Content-Type: text/html\r\n");
+                                            response.append("Set-Cookie: guestid=; path=/; SameSite=Lax; Max-Age=0\r\n");
+                                            user_registered = false;
+                                            login_buttons.reload;
+                                        });
+                                    } else {
+                                        div {
+                                            "width" : "100%";
+                                            "display" : "flex";
+                                            "flex-direction" : "column";
+                                            "align-items" : "center";
+                                            "gap" : "8px";
+                                            div {
+                                                "id" : "login_card";
+                                                "width" : "100%";
+                                                "display" : "flex";
+                                                "justify-content" : "center";
+                                                "align-items" : "center";
+                                                "flex-direction" : "column";
+                                                "gap" : "12px";
+                                                
+                
+                                                div {
+                                                    "display" : "flex";
+                                                    "flex-direction" : "column";
+                                                    "align-items" : "center";
+                                                    "width" : "100%";
+                                                    "gap" : "8px";
+                                                        text "Username" {
+                                                            "width" : "75%";
+                                                            "font-size" : "0.9rem";
+                                                            text_theme;
+                                                        }
+                                                        input {
+                                                            "width" : "75%";
+                                                            "id" : "username";
+                                                            "flex" : "1";
+                                                            "font-size" : "0.8rem";
+                                                            "font-weight" : "500";
+                                                            air_input_theme;
+                                                        }
+                                                }
+                                                div {
+                                                    "display" : "flex";
+                                                    "flex-direction" : "column";
+                                                    "align-items" : "center";
+                                                    "width" : "100%";
+                                                    "gap" : "8px";
+                                                        text "Password" {
+                                                            "width" : "75%";
+                                                            "font-size" : "0.9rem";
+                                                            text_theme;
+                                                        }
+                                                        input {
+                                                            "width" : "75%";
+                                                            "id" : "password";
+                                                            "type" : "password";
+                                                            "flex" : "1";
+                                                            "font-size" : "0.8rem";
+                                                            "font-weight" : "500";
+                                                            air_input_theme;
+                                                        }
+                                                        if(request_arg!="reg") {
+                                                            text "Login not working? Click here to check your class" {
+                                                                "color" : "dodgerblue";
+                                                                "text-decoration" : "underline";
+                                                                "font-size" : "0.6rem";
+                                                                "cursor" : "pointer";
+                                                                text_theme;
+                                                                "onclick" : "getel('class_tab_handle').click()";
+                                                            } 
+                                                        }
+                                                }
+                                                button {
+                                                    "id" : "login_btn";
+                                                    "width" : "75%";
+                                                    "border" : "none";
+                                                    "border-radius" : "4px";
+                                                    "background-color" : "dodgerblue";
+                                                    if(request_arg=="reg") {
+                                                        text "Register" {"margin" : "5px"; "font-size" : "0.8rem"; "color" : "ghostwhite"; text_theme;}
+                                                        "onclick" : capture(
+                                                            string given_username ; "clean_ats(getel('username').value)",
+                                                            string given_password ; "clean_ats(getel('password').value)",
+                                                            string req_arg ; js_lit(request_arg),
+                                                            js_do("apply_theme(this,"+js_lit(skeleton_pulse.emit)+");")
+                                                        ) {
+                                                            sync_user;
+                                                            Ptr sessions = class[0]["Sessions"];
+                                                            bool username_avaliable = true;
+                                                            string result = "";
+                                                            sessions.try_read_forever_then {
+                                                                if(sessions.has(given_username)) {
+                                                                    username_avaliable = false;
+                                                                    result = "Username not avaliable";
+                                                                }
+                                                            }
+                                                            if(username_avaliable) {
+                                                                sync_with_database;
+                                                                ColCol userlock = user;
+                                                                string hashed_password = secure_hash(given_password);
+                                                                sessions.try_lock_forever_then {
+                                                                    if(sessions.has(given_username)) {
+                                                                        result = "Username not avaliable";
+                                                                    } else {
+                                                                        userlock.try_lock_forever_then {
+                                                                            if(user.?password) {
+                                                                                result = "Already registered";
+                                                                            } else {
+                                                                                user.password = hashed_password;
+                                                                                sessions.put(given_username, user);
+                                                                                result = "Registered";
+                                                                                emit_js("
+                                                                                    window.location.href = '/';
+                                                                                ");
+                                                                                class.save;
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                            emit_js("
+                                                                const btn = getel('login_btn');
+                                                                btn.style.background = 'dodgerblue';
+                                                                btn.children[0].innerText='"+result+"';
+                                                                setTimeout(() => {
+                                                                    btn.children[0].innerText = 'Register';
+                                                                }, 600);
+                                                            "); 
+                                                        };
+                                                    } else {
+                                                        text "Login" {"margin" : "5px"; "font-size" : "0.8rem"; "color" : "ghostwhite"; text_theme;}
+                                                        "onclick" : capture(
+                                                            string given_username ; "clean_ats(getel('username').value)",
+                                                            string given_password ; "clean_ats(getel('password').value)",
+                                                            string req_arg ; js_lit(request_arg),
+                                                            js_do("apply_theme(this,"+js_lit(skeleton_pulse.emit)+");")
+                                                        ) {
+                                                            sync_user;
+                                                            Ptr sessions = class[0]["Sessions"];
+                                                            string result = "";
+                                                            sessions.try_read_forever_then {
+                                                                if(sessions.has(given_username)) {
+                                                                    user = sessions[given_username];
+                                                                    if(user.password==secure_hash(given_password)) {
+                                                                        response.append("HTTP/1.1 200 OK\r\n");
+                                                                        response.append("Content-Type: text/html\r\n");
+                                                                        response.append("Set-Cookie: guestid="+(user.label)+"; path=/; HttpOnly; Secure; SameSite=Lax\r\n");
+                                                                        emit_js("
+                                                                            window.location.href = '/';
+                                                                        ");
+                                                                    } else {
+                                                                        result = "Wrong password";
+                                                                    }
+                                                                } else {
+                                                                    result = "Username not found";
+                                                                }
+                                                            }
+                                                            if(result.length>0) {
+                                                                emit_js("
+                                                                    const btn = getel('login_btn');
+                                                                    btn.style.background = 'dodgerblue';
+                                                                    btn.children[0].innerText='"+result+"';
+                                                                    setTimeout(() => {
+                                                                        btn.children[0].innerText = 'Login';
+                                                                    }, 600);
+                                                                "); 
+                                                            }
+                                                        };
+                                                        
+                                                    }
+                                                } 
+                                                if(request_arg=="reg") {
+                                                    link "Already have an account?" {
+                                                        "color" : "dodgerblue";
+                                                        "text-decoration" : "underline";
+                                                        "font-size" : "0.6rem";
+                                                        text_theme;
+                                                        "href" : "/login";
+                                                    } 
+                                                } else {
+                                                    link "Register a new account for this class" {
+                                                        "id" : "to_register";
+                                                        "color" : "dodgerblue";
+                                                        "text-decoration" : "underline";
+                                                        "font-size" : "0.6rem";
+                                                        text_theme;
+                                                        "href" : "/login?reg";
+                                                    } 
+                                                }
+                                                link "Proceed as guest" {
+                                                    "color" : "darkgray";
+                                                    "text-decoration" : "underline";
+                                                    "font-size" : "0.6rem";
+                                                    text_theme;
+                                                    "href" : "/";
+                                                } 
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        div {
+                            "id" : "class_tab";
+                            "opacity" : "100%";
+                            "width" : "100%";
+                            "display" : "flex";
+                            "flex-direction" : "column";
+                            "align-items" : "center";
+                            "transform" : "translateY(100%)";
+                            "position" : "relative";
+                            "z-index" : "1";
+                            "transition" : "opacity 1s ease, transform 0.4s ease";
+
+                            div {
+                                "background-color" : "rgb(60,100,200)";
+                                "border-radius" : "12px 12px 0 0";
+                                "width" : "80%";
+                                "max-width" : "450px";
+                                "height" : "30px";
+                                "id" : "class_tab_handle";
+                                text "Class" {"text-align" : "center"; "font-size" : "0.9rem"; "margin" : "5px"; "color" : "white"; text_theme;}
+
+                                "onclick" : "
+                                    const body = getel('class_tab');
+                                    if(body.style.transform === 'translateY(100%)') {
+                                        body.style.transform = 'translateY(0px)';
+                                    } else {
+                                        body.style.transform = 'translateY(100%)';
+                                    }
+                                ";
+                            }
+                         
+                            div class_tab_body {
+                                "height" : "50px";
+                                card_theme;
+                                "width" : "80%";
+                                "max-width" : "450px";
+                                "display" : "flex";
+                                "flex-direction" : "row";
+                                "justify-content" : "center";
+                                "gap" : "8px";
+                                "padding" : "8px";
+                                button {
+                                    "flex" : "1";
+                                    "border" : "none";
+                                    "border-radius" : "8px";
+                                    "background-color" : "rgb(60,100,200)";
+                                    text "leave" {"margin" : "5px"; "color" : "white"; text_theme;}
+                                    "onclick" : capture(
+                                        js_do("apply_theme(this,"+js_lit(skeleton_pulse.emit)+");")
+                                    ){
+                                        response.append("HTTP/1.1 200 OK\r\n");
+                                        response.append("Content-Type: text/html\r\n");
+                                        response.append("Set-Cookie: classcode=; path=/; SameSite=Lax; Max-Age=0\r\n");
+                                        sync_class("GLOBAL");
+                                        sync_user_no_class;
+                                        user_registered = is_live(user);
+                                        classcode_cookie = "";
+                                        class_tab_body.reload;
+                                        login_buttons.reload;
+                                    };
+                                }
+                                input {
+                                    "flex" : "1";
+                                    "id" : "class_select_input";
+                                    "value" : (is_live(class)?classcode_cookie:"NOT FOUND");
+                                    "border" : "none";
+                                    "background-color" : "transparent";
+                                    "border-bottom" : "1px solid black";
+                                    "padding" : "0px 3px";
+                                    text_theme;
+                                    "oninput" : "if(this.value==="+js_lit(classcode_cookie)+"){getel('class_join_btn').style.backgroundColor = 'darkgray';}else{getel('class_join_btn').style.backgroundColor = 'rgb(60,100,200)';}";
+                                }
+                                button {
+                                    "id" : "class_join_btn";
+                                    "flex" : "1";
+                                    "border" : "none";
+                                    "border-radius" : "8px";
+                                    "background-color" : "darkgray";
+                                    text "join" {"margin" : "5px"; "color" : "white"; text_theme;}
+                                    "onclick" : capture(
+                                        string newclasscode ; "getel('class_select_input').value",
+                                        string oldclasscode ; js_lit(classcode_cookie),
+                                        js_do("apply_theme(this,"+js_lit(skeleton_pulse.emit)+");")
+                                    ){
+                                        sync_class(newclasscode);
+                                        if(is_live(class)) {
+                                            response.append("HTTP/1.1 200 OK\r\n");
+                                            response.append("Content-Type: text/html\r\n");
+                                            response.append("Set-Cookie: classcode="+newclasscode+"; path=/; SameSite=Lax\r\n");
+                                            sync_user_no_class;
+                                            user_registered = is_live(user);
+                                            classcode_cookie = newclasscode;
+                                            class_tab_body.reload;
+                                            login_buttons.reload;
+                                        } else {
+                                            class_tab_body.reload;
+                                        }
+                                    };
+                                }
+                            }
+                        }
+
+                }
+        }
+    }
 }
 
 ##
@@ -85,11 +618,14 @@ void standard_header {
     fragment_behaviour = capture(
         string mynode ; "[ANY]",
         string myDOMid ; "[ANY]",
-        string mytext ; "[ANY]",
-        string config ; "[ANY]"
+        string mytext ; "[ANY]"
     ){
         if(mynode.length>0) {
-            ctx_source = "@FRAG "+myDOMid+" "+pebble_refragment(fragment_behaviour,js_lit(mynode),myDOMid,unescape_html(mytext),config);
+            if(is_live(class)) {
+                ctx_source = "@FRAG "+myDOMid+" "+pebble_refragment(fragment_behaviour,js_lit(mynode),myDOMid,unescape_html(mytext),class.config,acquire_webcorn_unit(class.label));
+            } else {
+                print(red("Some user attempted a refragment without a live class"));
+            }
         }
     };
     global Node inspected_node = deadptr;
@@ -108,181 +644,109 @@ inlined panel_theme {
     "white-space" : "nowrap";
 }
 
-
-
 route "" {
     standard_header;
-    script "
-        let config_str = 'maxstage=3;';
-    ";
+    class = deadptr;
+    user = deadptr;
     "min-height" : "100vh";
-    "background-color" : pebble_color_D1;
-    "display" : "flex"; 
-    "flex-direction" : "row";
-    div {
-        "background-color" : pebble_color_D2;
-        "border-right" : "1px solid "+pebble_color_L1;
+    div page_root {
+        "width" : "100%";
         "height" : "100%";
-        "width" : "5%";
+        "background-color" : pebble_color_D1;
+        "display" : "flex"; 
+        "flex-direction" : "row";
+        if(is_live(class)) {
+            print(green("User "),user.label," has entered class");
 
-        div {
-            "display" : "flex"; "flex-direction" : "column";
-            "gap" : "5px";
-            stateless template div tab_btn(string label,string reveal_el) {
-                button {
-                    "flex" : "1";
-                    "border-radius" : "100%";
-                    standard_button_theme;
-                    "background-color" : pebble_color;
-                    text label {"color" : "ghostwhite";}
-                    "onclick" : "
-                        document.querySelectorAll('.side_section').forEach(el => {
-                            if(el.id==="+js_lit(reveal_el)+") {
-                                if(el.style.display==='none') {
-                                    el.style.display = 'flex';
-                                } else {
-                                    el.style.display = 'none';
-                                }
-                            } else { 
-                                el.style.display = 'none';
-                            }
-                        });
-                        Array.from(this.parentElement.children).forEach(e => {
-                            e.style.backgroundColor = "+js_lit(pebble_color)+"; 
-                        });
-                        this.style.backgroundColor = "+js_lit(pebble_color_L2)+"; 
-                    ";
-                }
+            ColCol config_pool;
+            Object config_obj = deadptr;
+            if(!class.?config) {
+                config_pool = class.add("config");
+                config_obj = config_pool.Object(maxstage: 3, diffing: false).register("CompilerConfig");
+                config_pool.add(string,"Extensions");
+                config_pool.clear_all_locks;
+            } else {
+                config_pool = class.config;
+                config_obj = config_pool.CompilerConfig;
+                config_pool.Extensions.do(extptr => {
+                    string ext = extptr;
+                    ColColCol compunit = acquire_webcorn_unit(class.label);
+                    if(compunit.unitdata.has(ext)) {
+                        print(yellow("Already initlized "),ext);
+                    } else {
+                        print(green("Initilizing extension "),ext);
+                        compile_and_run_in(read_file(ext),acquire_webcorn_unit(class.label));
+                        compunit.unitdata.Object().register(ext);
+                    }
+                });
             }
-            tab_btn("FI","side_files");
-            tab_btn("EX","side_extensions");
-        }    
-    }
-    div {
-        "id" : "side_files";
-        "class" : "side_section";
-        "display" : "none";
-        "width" : "20%";
-        "height" : "100%";
-        "background-color" : pebble_color_D2;
-        "border-right" : "1px solid "+pebble_color_L1;
-        text "FILES";
-    }   
-    div {
-        "id" : "side_extensions";
-        "class" : "side_section";
-        "display" : "none";
-        "width" : "20%";
-        "height" : "100%";
-        "background-color" : pebble_color_D2;
-        "border-right" : "1px solid "+pebble_color_L1;
-        "display" : "flex"; "flex-direction" : "column";
-        div {
-            "height" : "3%";
-            "width" : "100%";
-            text "EXTENSIONS" {"color" : "ghostwhite"; text_theme;}
-            "border-bottom" : "1px solid "+pebble_color_L1;
-        }
-        stateless template div extension_box(string ext_name, string ext_path) {
-            div {
-                "display" : "flex"; 
-                "flex-direction" : "row";
-                input {
-                    "type" : "checkbox";
-                    "onchange" : capture(
-                        string enabledstr ; "this.checked?'true':'false'",
-                        string ext_pathstr ; js_lit(ext_path)
-                    ){
-                        bool is_enabled = enabledstr=="true";
-                        if(is_enabled) {
-                            pebble_kludge_compile_and_run(read_file(ext_pathstr));
+            script "let config = "+to_string(cast_to(#TObject,config_obj));
+
+            if(!user.?config) {
+                user.config = TObject(InProject: "", InFile: project_path+"editing.gld");
+            }
+            Object userstate = user.config;
+
+            Ptr cfds = class[0]["CFDs"];
+            int subprocessid = -1;
+            Node tabs_bar_reload_target = deadptr;
+            string basic_behaviour = capture(
+                string js_part ; "[ANY]"
+            ){
+                js_part = unescape_html(js_part);            
+                cfds.do(v => {
+                    if(v!=cfd) {
+                        print(v," to ",js_part);
+                        websocket_write(v,js_part);
+                    }
+                });
+            }
+            
+            script "
+                const basicBehaviour = "+js_lit(basic_behaviour)+";
+                function broadcast(js_part) {
+                    if(
+                        !window.ws ||
+                        window.ws.readyState !== WebSocket.OPEN
+                    ) {
+                        return;
+                    }
+                    eval(fill_capture(
+                        basicBehaviour,
+                        JSON.stringify(js_part)
+                    ));
+                }
+            ";
+
+            ws_disconnect_function = [](){
+                print("Unit ",unit_uid," left class ",capture_ptr(class)," with cfd ",cfd);
+                print(green("User "),user.label," has left class");
+                class = deadptr;
+                if(subprocessid>=0) {
+                    process_kill(subprocessid);
+                    print(green("Terminated "),subprocessid);
+                    subprocessid = -1;
+                }
+                cfds.try_lock_forever_then {
+                    for(int i=0;i<cfds.length;i++) {
+                        if(cfds[i]==cfd) {
+                            cfds.take(i);
+                            break;
                         }
                     }
                 }
-                text ext_name {"color" : "ghostwhite"; text_theme;}
-            }
-        }
+            };
 
-        extension_box("TwigSnap","web/twigsnap.gld");
-    }   
-    div {
-        "height" : "100%";
-        "width" : "95%";
-        style "
-            span { color : rgb(255, 255, 255); }
-            .text { color:rgb(255, 152, 0); }
-            .print { color:rgb(244, 204, 41); }
-            .style { color:rgb(255, 152, 0); }
-            .inlined { color: rgb(155, 155, 155); }
-            .component { color: rgb(57, 123, 222); }
-            .FUNC_DECL { color:rgb(33, 150, 243); }
-            .LBRACE, .RBRACE { color:rgb(134, 135, 135); }
-            .VAR_DECL { color: rgb(152, 171, 239); }
-            .LITERAL { color:rgb(230, 225, 180); }
-            .QUOTE { color:rgb(255, 112, 60); }
-            .STRING { color:rgb(255, 112, 60); }
-            .IDENTIFIER { color:rgb(106, 106, 152); }
-            .COLON { color:rgb(220, 220, 220); }
-
-            .line { position: relative; height: "+code_lh+"; white-space: pre; }
-            .raw { position: absolute; left: 0; white-space: pre; color: rgb(255, 255, 255); }
-            .tok { position: absolute; white-space: pre; background-color: "+pebble_color_D1+"; }
-            input:focus, textarea:focus { outline: none; }
-            div { outline: none; }
-        ";
-
-        string save_behaviour = capture(){
-            print("Saving!");
-        }
-        string shift_save_behaviour = capture(){
-            print("Shift saving!");
-        }
-
-        script "
-            window.addEventListener('keydown', (event) => {
-            if (!(event.ctrlKey || event.metaKey)) return;
-            if(event.key.toLowerCase() === 's') {
-                event.preventDefault();
-                if(event.shiftKey) {
-                    "+shift_save_behaviour+";
-                } else {
-                    "+save_behaviour+";
-                }
-            }
-            });
-        ";
-
-        div {
-            "display" : "flex";
-            "flex-direction" : "row";
-            "background-color" : pebble_color_D2;
-            "height" : "42px";
-            "border-bottom" : "1px solid "+pebble_color_L1;
-            "width" : "100%";
-            "overflow-x" : "scroll";
             div {
-                "height" : "100%";
-                "width" : "85%";
+                "background-color" : pebble_color_D2;
                 "border-right" : "1px solid "+pebble_color_L1;
-                div {
-                    "height" : "100%";
-                    "width" : "100%";
-                    "padding" : "3px";
-                }
-            }
-            div {
                 "height" : "100%";
-                "width" : "15%";
-                "border-right" : "1px solid "+pebble_color_L1;
-                "padding" : "5px";
+                "width" : "5%";
+
                 div {
-                    "height" : "100%";
-                    "width" : "100%";
-                    "display" : "flex"; 
-                    "flex-direction" : "row";
-                    "gap" : "3px";
-                    "overflow-x" : "scroll";
-                    stateless template div mode_btn(string label,int maxstage) {
+                    "display" : "flex"; "flex-direction" : "column";
+                    "gap" : "5px";
+                    stateless template div tab_btn(string label,string reveal_el) {
                         button {
                             "flex" : "1";
                             "border-radius" : "100%";
@@ -290,384 +754,715 @@ route "" {
                             "background-color" : pebble_color;
                             text label {"color" : "ghostwhite";}
                             "onclick" : "
-                                config_str = 'maxstage="+to_string(maxstage)+";'; 
+                                document.querySelectorAll('.side_section').forEach(el => {
+                                    if(el.id==="+js_lit(reveal_el)+") {
+                                        if(el.style.display==='none') {
+                                            el.style.display = 'flex';
+                                        } else {
+                                            el.style.display = 'none';
+                                        }
+                                    } else { 
+                                        el.style.display = 'none';
+                                    }
+                                });
                                 Array.from(this.parentElement.children).forEach(e => {
                                     e.style.backgroundColor = "+js_lit(pebble_color)+"; 
                                 });
                                 this.style.backgroundColor = "+js_lit(pebble_color_L2)+"; 
-                                renderNow();
                             ";
                         }
                     }
-                    mode_btn("O",0);
-                    mode_btn("K",1);
-                    mode_btn("A",2);
-                    mode_btn("T",3);
-                    mode_btn("R",4);
-                    mode_btn("M",5);
-                    mode_btn("X",6);
-                }
-            }
-        }
-
-        div code {
-            "position" : "relative";
-            "font-family" : code_font;
-            "font-size" : "14px";
-            "line-height" : code_lh;
-            "font-variant-ligatures" : "none";
-            "tab-size" : "4";
-            "color" : "rgb(200, 200, 200)";
-            "min-height" : "100vh";
-            "overflow" : "auto";
-
-            div the_lines {
-                "position" : "relative";
-                "data-frag" : "inner";
+                    tab_btn("FI","side_files");
+                    tab_btn("PR","side_projects");
+                    tab_btn("EX","side_extensions");
+                }    
             }
             div {
-                "position" : "absolute";
-                "inset" : "0";
-                "pointer-events" : "none";
-                hoisted div the_selection {
-                    "position" : "absolute";
-                    "inset" : "0";
-                }
-                hoisted div the_caret {
-                    "--x" : "0";
-                    "--y" : "0";
-                    "position" : "absolute";
-                    "width" : "2px";
-                    "height" : code_lh;
-                    "left" : "calc(var(--x) * 1ch)";
-                    "top" : "calc(var(--y) * 1.5em)";
-                    "background-color" : golden_color_L1;
-                    "animation" : "caret_blink 1s steps(1) infinite";
-                }
-            }
-            hoisted textarea textarea__the_sink {
-                "position" : "absolute";
-                "inset" : "0";
-                "width" : "100%";
+                "id" : "side_files";
+                "class" : "side_section";
+                "display" : "none";
+                "width" : "20%";
                 "height" : "100%";
-                "opacity" : "0";
-                "resize" : "none";
-                "border" : "0";
-                "padding" : "0";
-                "font" : "inherit";
-                "line-height" : "inherit";
-                "white-space" : "pre";
-                "overflow" : "hidden";
-                "spellcheck" : "false";
-                "autocapitalize" : "off";
-            }
-            hoisted div inspector_anchor {
-                "position" : "absolute";
-                "left" : "0px";
-                "top" : "0px";
-                "visibility" : "hidden";
-                "pointer-events" : "none";
-                "z-index" : "10";
-                hoisted div inspector_panel {
-                    panel_theme;
-                    if(is_live(inspected_node)) {
-                        int ntype = inspected_node.type;
-                        string ntypename = L#ntype;
-                        string nname = inspected_node.name;
-                        div {
-                            "display" : "flex"; "flex-direction" : "row";
-                            "gap" : "5px"; text_theme;
-                            text ntypename;
-                            text nname;
+                "background-color" : pebble_color_D2;
+                "border-right" : "1px solid "+pebble_color_L1;
+                text "FILES";
+            }   
+            div {
+                "id" : "side_projects";
+                "class" : "side_section";
+                "display" : "none";
+                "width" : "20%";
+                "height" : "100%";
+                "background-color" : pebble_color_D2;
+                "border-right" : "1px solid "+pebble_color_L1;
+                "display" : "flex"; "flex-direction" : "column";
+                div {
+                    "height" : "3%";
+                    "width" : "100%";
+                    text "PROJECTS" {"color" : "ghostwhite"; text_theme;}
+                    "border-bottom" : "1px solid "+pebble_color_L1;
+                }
+                div {
+                    "id" : "project_buttons";
+                    "height" : "100%";
+                    "display" : "flex"; "flex-direction" : "column";
+                    list_directories_in_directory("web/pebble/projects").do(projectname => {
+                        button {
+                            standard_button_theme;
+                            "background-color" : pebble_color_D1;
+                            "margin" : "4px";
+                            text projectname {"color" : "ghostwhite"; text_theme;}
+                            "onclick" : capture(
+                                string fprojectname ; js_lit(projectname),
+                                js_do("
+                                    Array.from(getel('project_buttons').children).forEach(btn => {
+                                        btn.style.backgroundColor = "+js_lit(pebble_color_D1)+";
+                                    });
+                                    this.style.backgroundColor = "+js_lit(pebble_color_L1)+";
+                                ")
+                            ){
+                                print(green("Opened project "),fprojectname);
+                                userstate.InProject = fprojectname;
+                                class.save;
+                                emit_reload(ctx,tabs_bar_reload_target);
+                            }
                         }
-                        if(ntype==#FUNC_CALL) {
+                    });
+                }
+            }   
+            div {
+                "id" : "side_extensions";
+                "class" : "side_section";
+                "display" : "none";
+                "width" : "20%";
+                "height" : "100%";
+                "background-color" : pebble_color_D2;
+                "border-right" : "1px solid "+pebble_color_L1;
+                "display" : "flex"; "flex-direction" : "column";
+                div {
+                    "height" : "3%";
+                    "width" : "100%";
+                    text "EXTENSIONS" {"color" : "ghostwhite"; text_theme;}
+                    "border-bottom" : "1px solid "+pebble_color_L1;
+                }
+                stateless template div extension_box(string ext_name, string ext_path) {
+                    div {
+                        "display" : "flex"; 
+                        "flex-direction" : "row";
+                        input {
+                            "type" : "checkbox";
+                            "onchange" : capture(
+                                string enabledstr ; "this.checked?'true':'false'",
+                                string ext_pathstr ; js_lit(ext_path)
+                            ){
+                                bool is_enabled = enabledstr=="true";
+                                if(is_enabled) {
+                                    compile_and_run_in(read_file(ext_pathstr),acquire_webcorn_unit(class.label));
+                                    config_pool.Extensions.push(ext_pathstr);
+                                }
+                            }
+                        }
+                        text ext_name {"color" : "ghostwhite"; text_theme;}
+                    }
+                }
+
+                extension_box("TwigSnap","web/twigsnap.gld");
+            }   
+            div {
+                "display" : "flex"; "flex-direction" : "column";
+                "height" : "100vh"; "overflow" : "hidden";
+                "width" : "95%";
+                style "
+                    span { color : rgb(255, 255, 255); }
+                    .text { color:rgb(255, 152, 0); }
+                    .print { color:rgb(244, 204, 41); }
+                    .style { color:rgb(255, 152, 0); }
+                    .inlined { color: rgb(155, 155, 155); }
+                    .component { color: rgb(57, 123, 222); }
+                    .FUNC_DECL { color:rgb(33, 150, 243); }
+                    .LBRACE, .RBRACE { color:rgb(134, 135, 135); }
+                    .VAR_DECL { color: rgb(152, 171, 239); }
+                    .LITERAL { color:rgb(230, 225, 180); }
+                    .QUOTE { color:rgb(255, 112, 60); }
+                    .STRING { color:rgb(255, 112, 60); }
+                    .IDENTIFIER { color:rgb(106, 106, 152); }
+                    .COMMENT { color:rgb(95, 171, 69); }
+                    .COLON { color:rgb(220, 220, 220); }
+
+                    .line { position: relative; height: "+code_lh+"; white-space: pre; }
+                    .raw { position: absolute; left: 0; white-space: pre; color: rgb(255, 255, 255); }
+                    .tok { position: absolute; white-space: pre; background-color: "+pebble_color_D1+"; }
+                    input:focus, textarea:focus { outline: none; }
+                    div { outline: none; }
+                ";
+
+                div {
+                    "display" : "flex";
+                    "flex-direction" : "row";
+                    "background-color" : pebble_color_D2;
+                    "height" : "42px";
+                    "border-bottom" : "1px solid "+pebble_color_L1;
+                    "width" : "100%";
+                    "overflow-x" : "scroll";
+                    div tabs_bar {
+                        "height" : "100%";
+                        "width" : "85%";
+                        "border-right" : "1px solid "+pebble_color_L1;
+                        "display" : "flex"; 
+                        "flex-direction" : "row";
+                        "gap" : "3px";
+                        "overflow-x" : "scroll";
+                        string inproject = userstate.InProject;
+                        if(inproject.length>0) {
+                            list_files_in_directory(project_path+"projects/"+inproject).erase_if(f => f.ends(".gsu")).do(label => {
+                                button {
+                                    "flex" : "1";
+                                    "border-radius" : "100%";
+                                    standard_button_theme;
+                                    "background-color" : pebble_color;
+                                    text label {"color" : "ghostwhite";}
+                                    "onclick" : capture(
+                                        string flabel ; js_lit(label),
+                                        js_do("
+                                            Array.from(this.parentElement.children).forEach(e => {
+                                                e.style.backgroundColor = "+js_lit(pebble_color)+"; 
+                                            });
+                                            this.style.backgroundColor = "+js_lit(pebble_color_L2)+"; 
+                                        ")
+                                    ) {
+                                        inproject = userstate.InProject;
+                                        userstate.InFile = project_path+"projects/"+inproject+"/"+flabel;
+                                        class.save;
+                                        emit_js("sink.value = `"+escape_js(read_file(userstate.InFile))+"`; const old_diffing = config.diffing; config.diffing = false; renderNow(); config.diffing = old_diffing;");
+                                    }
+                                }
+                            });
+                        }
+                    }
+                    tabs_bar_reload_target = ~&tabs_bar;
+                    div {
+                        "height" : "100%";
+                        "width" : "15%";
+                        "border-right" : "1px solid "+pebble_color_L1;
+                        "padding" : "5px";
+                        div {
+                            "height" : "100%";
+                            "width" : "100%";
+                            "display" : "flex"; 
+                            "flex-direction" : "row";
+                            "gap" : "3px";
+                            "overflow-x" : "scroll";
+                            stateless template div mode_btn(string label,int maxstage_t) {
+                                button {
+                                    "flex" : "1";
+                                    "border-radius" : "100%";
+                                    standard_button_theme;
+                                    "background-color" : pebble_color;
+                                    text label {"color" : "ghostwhite";}
+                                    "onclick" : capture(
+                                        string fmaxstage ; js_lit(to_string(maxstage_t)),
+                                        js_do("
+                                            config.maxstage = "+to_string(maxstage_t)+"; 
+                                            Array.from(this.parentElement.children).forEach(e => {
+                                                e.style.backgroundColor = "+js_lit(pebble_color)+"; 
+                                            });
+                                            this.style.backgroundColor = "+js_lit(pebble_color_L2)+"; 
+                                        ")
+                                    ) {
+                                        config_obj.maxstage = stoi(fmaxstage);
+                                        class.save;
+                                        emit_js("renderNow();");
+                                    }
+                                }
+                            }
+                            mode_btn("O",0);
+                            mode_btn("K",1);
+                            mode_btn("A",2);
+                            mode_btn("T",3);
+                            mode_btn("R",4);
+                            mode_btn("M",5);
+                            mode_btn("X",6);
+                        }
+                    }
+                    button {
+                        standard_button_theme;
+                        "background-color" : "gray";
+                        text "DIFF" {"color" : "ghostwhite";}
+                        "onclick" : capture(
+                            js_do("config.diffing=!config.diffing; this.style.backgroundColor = config.diffing?'green':'gray'")
+                        ) {
+                            bool d = config_obj.diffing;
+                            config_obj.diffing = !d;
+                            class.save;
+                        }
+                        
+                    }
+                }
+
+                div code {
+                    "position" : "relative";
+                    "font-family" : code_font;
+                    "font-size" : "14px";
+                    "line-height" : code_lh;
+                    "font-variant-ligatures" : "none";
+                    "tab-size" : "4";
+                    "color" : "rgb(200, 200, 200)";
+                    "flex" : "1";
+                    "min-height" : "0";
+
+                    "display" : "flex";
+                    "flex-direction" : "row";
+
+                    div {
+                        "position" : "relative";
+                        "flex" : "0 0 auto";
+                        "overflow" : "hidden";
+                        "user-select" : "none";
+                        "text-align" : "right";
+                        "color" : "rgb(110, 110, 110)";
+                        "border-right" : "1px solid "+pebble_color_L1;
+                        hoisted div the_gutter {
+                            "white-space" : "pre";
+                            "padding" : "0 1ch";
+                            "will-change" : "transform";
+                        }
+                    }
+
+                    div {
+                        "position" : "relative";
+                        "flex" : "1";
+                        "min-width" : "0";
+
+                        hoisted div the_layer {                                 
+                            "position" : "relative";
+                            "left" : "0px"; "top" : "0px";
+                            "will-change" : "transform"; 
+                            hoisted hoisted div the_lines {
+                                "position" : "relative";
+                                "data-frag" : "inner";
+                            }
                             div {
-                                "display" : "flex"; "flex-direction" : "row";
-                                "gap" : "5px"; text_theme;
-                                Ptr args = inspected_node.scopes.get(0).owner.children;
-                                Ptr passed = inspected_node.children;
-                                args.do((cptr,idx) => {
-                                    div {
-                                        "display" : "flex"; "flex-direction" : "row";
-                                        "gap" : "5px";
-                                        Node arg = cptr;
-                                        int argvtype = arg.value.type;
-                                        string argname = arg.name;
-                                        string argvtypename = L#argvtype;
-                                        if(cptr-?) {
-                                            text "|";
-                                        }
-                                        if(passed.length>idx) {
-                                            Node passednode = passed.get(idx);
-                                            if(passednode.value.type!=argvtype) {
-                                                "color" : "dimgray";
+                                "position" : "absolute";
+                                "inset" : "0";
+                                "pointer-events" : "none";
+                                hoisted hoisted hoisted div the_selection {
+                                    "position" : "absolute";
+                                    "inset" : "0";
+                                }
+                                hoisted hoisted hoisted div the_caret {
+                                    "--x" : "0";
+                                    "--y" : "0";
+                                    "position" : "absolute";
+                                    "width" : "2px";
+                                    "height" : code_lh;
+                                    "left" : "calc(var(--x) * 1ch)";
+                                    "top" : "calc(var(--y) * 1.5em)";
+                                    "background-color" : golden_color_L1;
+                                    "animation" : "caret_blink 1s steps(1) infinite";
+                                }
+                            }
+                            hoisted hoisted div the_errors {
+                                "position" : "absolute";
+                                "inset" : "0";
+                                list_directories_in_directory("errors/").do(f => {
+                                    string this_errorpath = "errors/"+f+"/";
+                                    if(file_exists(this_errorpath+"pos.txt")) {
+                                        string pos = read_file(this_errorpath+"pos.txt");
+                                        int x1 = 0; int y1 = 0; int x2 = 0; int y2 = 0;
+                                        int nn = 0;
+                                        split_str(pos," ").do(sp => {
+                                            split_str(sp,",").do(cor => {
+                                                nn++;
+                                                if(nn==1) {x1=stoi(cor);}
+                                                else if(nn==2) {y1=stoi(cor);}
+                                                else if(nn==3) {x2=stoi(cor);}
+                                                else if(nn==4) {y2=stoi(cor);}
+                                            }); 
+                                        });
+                                        int w = x2 - x1;
+                                        if(w < 1) { w = 1; }
+                                        div {
+                                            "position" : "absolute";
+                                            "left" : "calc("+to_string(x1)+" * 1ch)";
+                                            "top" : "calc("+to_string(y1)+" * "+code_lh+")";
+                                            "width" : "calc("+to_string(w)+" * 1ch)";
+                                            "height" : "calc("+to_string(y2-y1+1)+" * "+code_lh+")";
+                                            "box-sizing" : "border-box";
+                                            "border" : "1px solid rgba(241,76,76,0.8)";
+                                            "background-color" : "rgba(241,76,76,0.12)";
+                                            "onmouseenter" : capture(){print(yellow("CLICK!"));}
+                                            if(false) {
+                                            if(file_exists(this_errorpath+"msg.txt")) {
+                                                div {
+                                                    "padding" : "4px";
+                                                    "overflow-x" : "scroll";
+                                                    text_theme;
+                                                    "background" : "#181818";
+                                                    "color" : "#cccccc";
+                                                    "white-space" : "pre";
+                                                    "font-family" : "monospace";
+                                                    html ansi_to_html(read_file(this_errorpath+"msg.txt"));
+                                                }
                                             }
-                                        } else {
-                                            "color" : "red";
+                                            }
                                         }
-                                        text argvtypename;
-                                        text argname;
                                     }
                                 });
                             }
                         }
-                    }
-                }
-            }
-            string hover_behaviour = capture(
-                string onnode ; "[ANY]"
-            ){
-                if(onnode.length>0) {
-                    inspected_node = retrive_ptr(onnode);
-                    inspector_panel.reload;
-                    inspected_node = deadptr;
-                }
-            };
-
-            hoisted div context_anchor {
-                "position" : "absolute";
-                "left" : "0px";
-                "top" : "0px";
-                "visibility" : "hidden";
-                "z-index" : "20";
-                hoisted div context_panel {
-                    panel_theme;
-                    "pointer-events" : "auto";
-                    if(is_live(inspected_node)) {
-                        int ntype = inspected_node.type;
-                        string ntypename = L#ntype;
-                        string nname = inspected_node.name;
-                        div {
-                            "display" : "flex"; "flex-direction" : "row";
-                            text ntypename;
-                            text nname {"margin" : "5px"; text_theme;};
+                        hoisted hoisted textarea textarea__the_sink {
+                            "position" : "absolute";
+                            "inset" : "0";
+                            "width" : "100%";
+                            "height" : "100%";
+                            "overflow" : "auto";
+                            "color" : "transparent";
+                            "caret-color" : "transparent";
+                            "background-color" : "transparent";
+                            "wrap" : "off";
+                            "resize" : "none";
+                            "border" : "0";
+                            "padding" : "0";
+                            "font" : "inherit";
+                            "line-height" : "inherit";
+                            "white-space" : "pre";
+                            "spellcheck" : "false";
+                            "autocapitalize" : "off";
                         }
-
-                        textarea {
-                            "id" : "inspec_input";
-                        }
-                        button {
-                            standard_button_theme;
-                            text "RUN";
-                            "background-color" : "gainsboro";
-                            "onclick" : capture(
-                                string mycode ; "'Node node = retrive_ptr(`"+capture_ptr(inspected_node)+"`);'+getel('inspec_input').value"
-                            ){
-                                compile_and_run(unescape_html(mycode));
-                            }
-                        }
-                    }
-                }
-            }
-            string context_behaviour = capture(
-                string onnode ; "[ANY]"
-            ){
-                if(onnode.length>0) {
-                    inspected_node = retrive_ptr(onnode);
-                    context_panel.reload;
-                    inspected_node = deadptr;
-                }
-            };
-
-            if(true) {
-                script "
-                    const fragment = \""+fragment_behaviour+"\";
-                    const hoverFragment = \""+hover_behaviour+"\";
-                    const nodeID = "+js_lit(capture_ptr(~&textarea__the_sink))+";
-                    const linesID = "+js_lit(capture_node(the_lines))+";
-                    const sinkID = "+js_lit(capture_node(textarea__the_sink))+";
-                    const caretID = "+js_lit(capture_node(the_caret))+";
-                    const anchorID = "+js_lit(capture_node(inspector_anchor))+";
-
-                    const sink = document.getElementById(sinkID);
-                    const caret = document.getElementById(caretID);
-                    const anchor = document.getElementById(anchorID);
-                    const codeEl = sink.closest('.code') || sink.parentElement;
-
-                    const lines = document.getElementById(linesID);
-                    const renderFn = new Function(fill_capture(fragment, JSON.stringify(nodeID), JSON.stringify(linesID), 'this.value', 'config_str'));
-
-                    const DEBOUNCE_MS = 300;
-                    let debounce_timer = null;
-
-                    function esc(s) {
-                        return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-                    }
-
-                    function paintRaw() {
-                        lines.innerHTML = sink.value.split('\\n').map(l =>
-                            '<div class=\\'line\\'><span class=\\'raw\\'>' + esc(l) + '</span></div>').join('');
-                    }
-
-                    function renderNow() {
-                        clearTimeout(debounce_timer);
-                        renderFn.call(sink);
-                    }
-
-                    sink.addEventListener('input', () => {
-                        paintRaw();
-                        clearTimeout(debounce_timer);
-                        debounce_timer = setTimeout(renderNow, DEBOUNCE_MS);
-                    });
-
-                    const selID = "+js_lit(capture_node(the_selection))+";
-                    const selEl = document.getElementById(selID);
-                    const LH = "+js_lit(code_lh)+";
-
-                    function drawSelection() {
-                        selEl.innerHTML = '';
-                        const s = sink.selectionStart, e = sink.selectionEnd;
-                        if(s === e) return;
-                        const vlines = sink.value.split('\\n');
-                        let o = 0;
-                        for(let i = 0; i < vlines.length; i++) {
-                            const len = vlines[i].length;
-                            if(o > e) break;
-                            if(e > o && s <= o + len) {
-                                const a = Math.max(s, o) - o;
-                                let b = Math.min(e, o + len) - o;
-                                if(e > o + len) b += 1;
-                                if(b > a) {
-                                    const r = document.createElement('div');
-                                    r.style.cssText = 'position:absolute;background-color:rgba(235,175,47,0.28);'
-                                        + 'left:' + a + 'ch;width:' + (b - a) + 'ch;'
-                                        + 'top:calc(' + i + ' * ' + LH + ');height:' + LH;
-                                    selEl.appendChild(r);
+                        hoisted hoisted div inspector_anchor {
+                            "position" : "absolute";
+                            "left" : "0px";
+                            "top" : "0px";
+                            "visibility" : "hidden";
+                            "pointer-events" : "none";
+                            "z-index" : "10";
+                            hoisted hoisted hoisted div inspector_panel {
+                                panel_theme;
+                                if(is_live(inspected_node)) {
+                                    int ntype = inspected_node.type;
+                                    string ntypename = label_of_type_in(ntype,acquire_webcorn_unit(class.label));
+                                    string nname = inspected_node.name;
+                                    div {
+                                        "display" : "flex"; "flex-direction" : "row";
+                                        "gap" : "5px"; text_theme;
+                                        text ntypename;
+                                        text nname;
+                                    }
+                                    if(ntype==#FUNC_CALL) {
+                                        div {
+                                            "display" : "flex"; "flex-direction" : "row";
+                                            "gap" : "5px"; text_theme;
+                                            Ptr args = inspected_node.scopes.get(0).owner.children;
+                                            Ptr passed = inspected_node.children;
+                                            args.do((cptr,idx) => {
+                                                div {
+                                                    "display" : "flex"; "flex-direction" : "row";
+                                                    "gap" : "5px";
+                                                    Node arg = cptr;
+                                                    int argvtype = arg.value.type;
+                                                    string argname = arg.name;
+                                                    string argvtypename = label_of_type_in(argvtype,acquire_webcorn_unit(class.label));
+                                                    if(cptr-?) {
+                                                        text "|";
+                                                    }
+                                                    if(passed.length>idx) {
+                                                        Node passednode = passed.get(idx);
+                                                        if(passednode.value.type!=argvtype) {
+                                                            "color" : "dimgray";
+                                                        }
+                                                    } else {
+                                                        "color" : "red";
+                                                    }
+                                                    text argvtypename;
+                                                    text argname;
+                                                }
+                                            });
+                                        }
+                                    }
                                 }
                             }
-                            o += len + 1;
+                        }
+
+                        hoisted hoisted div context_anchor {
+                            "position" : "absolute";
+                            "left" : "0px";
+                            "top" : "0px";
+                            "visibility" : "hidden";
+                            "z-index" : "20";
+                            hoisted hoisted div context_panel {
+                                panel_theme;
+                                "pointer-events" : "auto";
+                                if(is_live(inspected_node)) {
+                                    int ntype = inspected_node.type;
+                                    string ntypename = L#ntype;
+                                    string nname = inspected_node.name;
+                                    div {
+                                        "display" : "flex"; "flex-direction" : "row";
+                                        text ntypename;
+                                        text nname {"margin" : "5px"; text_theme;};
+                                    }
+
+                                    textarea {
+                                        "id" : "inspec_input";
+                                    }
+                                    button {
+                                        standard_button_theme;
+                                        text "RUN";
+                                        "background-color" : "gainsboro";
+                                        "onclick" : capture(
+                                            string mycode ; "'Node node = retrive_ptr(`"+capture_ptr(inspected_node)+"`);'+getel('inspec_input').value"
+                                        ){
+                                            compile_and_run(unescape_html(mycode));
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
 
-                    function drawCaret() {
-                        const pos = sink.selectionDirection === 'backward' ? sink.selectionStart : sink.selectionEnd;
-                        const before = sink.value.slice(0, pos);
-                        const y = before.split('\\n').length - 1;
-                        const x = before.length - (before.lastIndexOf('\\n') + 1);
-                        caret.style.setProperty('--x', x);
-                        caret.style.setProperty('--y', y);
-                        caret.style.animation = 'none'; caret.offsetWidth; caret.style.animation = '';
-                        drawSelection();
+                    if(true) {
+                        string hover_behaviour = capture(
+                            string onnode ; "[ANY]"
+                        ){
+                            if(onnode.length>0) {
+                                inspected_node = retrive_ptr(onnode);
+                                inspector_panel.reload;
+                                inspected_node = deadptr;
+                            }
+                        };
+                        string context_behaviour = capture(
+                            string onnode ; "[ANY]"
+                        ){
+                            if(onnode.length>0) {
+                                inspected_node = retrive_ptr(onnode);
+                                context_panel.reload;
+                                inspected_node = deadptr;
+                            }
+                        };
+
+                        script read_file(project_path+"diffing.js");
+
+                        script "
+                            const fragment = \""+fragment_behaviour+"\";
+                            const hoverFragment = \""+hover_behaviour+"\";
+                            const nodeID = "+js_lit(capture_ptr(~&textarea__the_sink))+";
+                            const linesID = "+js_lit(capture_node(the_lines))+";
+                            const sinkID = "+js_lit(capture_node(textarea__the_sink))+";
+                            const caretID = "+js_lit(capture_node(the_caret))+";
+                            const anchorID = "+js_lit(capture_node(inspector_anchor))+";
+                            const layer = document.getElementById("+js_lit(capture_node(the_layer))+");
+                            const gutter = document.getElementById("+js_lit(capture_node(the_gutter))+");
+
+                            const sink = document.getElementById(sinkID);
+                            const caret = document.getElementById(caretID);
+                            const anchor = document.getElementById(anchorID);
+                            const codeID = "+js_lit(capture_node(code))+";
+                            const codeEl = document.getElementById(codeID);
+
+                            const lines = document.getElementById(linesID);
+
+                            function affectedPtrs(rows, startLine, startCol, endLine, endCol) {
+                                const found = [];
+
+                                for(let line = startLine; line <= endLine; line++) {
+                                    if(line >= rows.length) {
+                                        break;
+                                    }
+                                    const from = (line === startLine) ? startCol : 0;
+                                    const to = (line === endLine) ? endCol : Infinity;
+
+                                    const cells = rows[line].children;
+                                    for(let k = 0; k < cells.length; k++) {
+                                        const cell = cells[k];
+                                        if(!cell.classList.contains('tok')) {
+                                            continue;  
+                                        }
+                                        const tokStart = parseFloat(cell.style.left);
+                                        const tokEnd = tokStart + cell.textContent.length;
+
+                                        const startsBeforeEnd = tokStart < to || (tokStart === to && to > 0);
+                                        const endsAfterStart = tokEnd > from || (tokEnd === from && from > 0);
+                                        if(startsBeforeEnd && endsAfterStart) {
+                                            found.push(cell.dataset.ptr);
+                                        }
+                                    }
+                                }
+                                return found.length > 0 ? found.join(',') : '-';
+                            }
+                            function attachPtrs(edits, rows) {
+                                for(let e = 0; e < edits.length; e++) {
+                                    const edit = edits[e];
+                                    edit.ptrs = affectedPtrs(rows, edit.oldStart.line, edit.oldStart.col, edit.oldEnd.line, edit.oldEnd.col);
+                                }
+                            }
+                            function encodeEdits(edits) {
+                                let theDiff = '';
+                                for(let e = 0; e < edits.length; e++) {
+                                    const edit = edits[e];
+                                    if(theDiff.length > 0) {
+                                        theDiff += ' ';
+                                    }
+                                    theDiff += (edit.start.line + 1) + ',' + edit.start.col + ' '
+                                            + (edit.end.line + 1) + ',' + edit.end.col + ' '
+                                            + edit.ptrs + ' '
+                                            + enc.encode(edit.text).length + ' ' + edit.text;
+                                }
+                                console.log('DIFF: ',theDiff);
+                                return theDiff;
+                            }
+                            function deriveDiff(el) {
+                                const currentText = el.value;
+                                if(!config.diffing) {return currentText;}
+                                if(prevText.length === 0) {
+                                    prevText = currentText;
+                                    return '';
+                                }
+                                const edits = diffText(prevText, currentText);
+                                attachPtrs(edits, baseRows === null ? [] : baseRows);
+                                prevText = currentText;
+                                baseRows = null;
+                                return encodeEdits(edits);
+                            }
+
+                            
+                            const renderFn = new Function(fill_capture(fragment, JSON.stringify(nodeID), JSON.stringify(linesID), 'deriveDiff(this)'));
+
+                            const contextFragment = \""+context_behaviour+"\";
+                            const ctxAnchorID = "+js_lit(capture_node(context_anchor))+";
+                            const ctxAnchor = document.getElementById(ctxAnchorID);
+
+                            const selID = "+js_lit(capture_node(the_selection))+";
+                            const selEl = document.getElementById(selID);
+                            const LH = "+js_lit(code_lh)+";
+                        ";
+                        script read_file(project_path+"pebble.js");
+
+                        string save_behaviour = capture(
+                            string mycode ; "getel("+js_lit(capture_node(textarea__the_sink))+").value"
+                        ){
+                            print(green("Saving!"));
+                            write_file(userstate.InFile,unescape_html(mycode));
+                        }
+                        string shift_save_behaviour = capture(
+                            string mycode ; "getel("+js_lit(capture_node(textarea__the_sink))+").value"
+                        ){
+                            print("Shift saving!");
+                        }
+                        string load_behaviour = capture(){
+                            print(green("Loading!"));
+                            emit_js("sink.value = `"+escape_js(read_file(userstate.InFile))+"`; const old_diffing = config.diffing; config.diffing = false; renderNow(); config.diffing = old_diffing;");
+                        }
+                        script "
+                            window.addEventListener('keydown', (event) => {
+                            if (!(event.ctrlKey || event.metaKey)) return;
+                            if(event.key.toLowerCase() === 's') {
+                                event.preventDefault();
+                                if(event.shiftKey) {
+                                    "+shift_save_behaviour+";
+                                } else {
+                                    "+save_behaviour+";
+                                }
+                            }
+                            if(event.key.toLowerCase() === 'l') {
+                                event.preventDefault();
+                                if(event.shiftKey) {
+                                    "+shift_save_behaviour+";
+                                } else {
+                                    "+load_behaviour+";
+                                }
+                            }
+                            });
+                            "+load_behaviour+";
+                        ";
                     }
-                    ['input','keyup','keydown','click','focus','select','selectionchange']
-                        .forEach(e => sink.addEventListener(e, drawCaret));
-                    document.addEventListener('selectionchange', () => {
-                        if(document.activeElement === sink) drawCaret();
-                    });
+                }
 
-                    sink.addEventListener('keydown', ev => {
-                        if(ev.key !== 'Tab') return;
-                        ev.preventDefault();
-                        sink.setRangeText('    ', sink.selectionStart, sink.selectionEnd, 'end');
-                        sink.dispatchEvent(new Event('input'));
-                    });
-
-                    const HOVER_MS = 400;
-                    let hoverTimer = null;
-                    let hoverPtr = null;
-
-                    function tokAt(cx, cy) {
-                        return document.elementsFromPoint(cx, cy)
-                            .find(e => e.classList.contains('tok') && e.dataset.ptr);
+                div {
+                    "display" : "flex"; "flex-direction" : "row";
+                    button {
+                        standard_button_theme;
+                        text "RUN";
+                        "background-color" : "gainsboro";
+                        "onclick" : capture(
+                            string mycode ; "getel("+js_lit(capture_node(textarea__the_sink))+").value"
+                        ){
+                            compile_and_run_in(unescape_html(mycode),acquire_webcorn_unit(class.label));
+                        }
                     }
-                    function placeAnchor(t) {
-                        const r = t.getBoundingClientRect();
-                        const c = codeEl.getBoundingClientRect();
-                        anchor.style.visibility = 'hidden';
-                        anchor.style.left = (r.left - c.left + codeEl.scrollLeft) + 'px';
-                        anchor.style.top  = (r.bottom - c.top + codeEl.scrollTop + 4) + 'px';
+   
+                    button {
+                        standard_button_theme;
+                        text "HTML";
+                        "id" : "that_process_button";
+                        "background-color" : "gainsboro";
+                        "onclick" : capture(
+                            string mycode ; "getel("+js_lit(capture_node(textarea__the_sink))+").value"
+                        ){
+                            //Node pageroute = compile_in(unescape_html(mycode),acquire_webcorn_unit(class.label));
+                            string inproject = userstate.InProject;
+                            if(inproject.length>0) {
+                                if(subprocessid>=0) {
+                                    process_kill(subprocessid);
+                                    print(green("Terminated "),subprocessid);
+                                    subprocessid = -1;
+                                    emit_js("getel('that_process_button').style.backgroundColor = 'gainsboro'");
+                                } else {
+                                    subprocessid = process_spawn("./webcorn --port=8080 --project=web/pebble/projects/"+inproject+"/ --units=4 --init --errorpath=errors/");
+                                    print(green("Started "),subprocessid);
+                                    emit_js("getel('that_process_button').style.backgroundColor = 'dimgray'");
+                                }
+                            } else {
+                                print(red("Please select a project to launch first"));
+                            }
+                        }
                     }
-                    function hideAnchor() { anchor.style.visibility = 'hidden'; }
-                    function sendHover(ptr, tok) {
-                        placeAnchor(tok);
-                        new Function(fill_capture(hoverFragment, JSON.stringify(ptr))).call(sink);
-                    }
-
-                    new MutationObserver(() => {
-                        const p = anchor.firstElementChild;
-                        const has = p && p.childNodes.length && hoverPtr;
-                        anchor.style.visibility = has ? 'visible' : 'hidden';
-                    }).observe(anchor, {childList: true, subtree: true});
-
-                    sink.addEventListener('mousemove', ev => {
-                        const t = tokAt(ev.clientX, ev.clientY);
-                        const ptr = t ? t.dataset.ptr : null;
-                        if(ptr === hoverPtr) return;
-                        clearTimeout(hoverTimer);
-                        hoverPtr = ptr;
-                        hideAnchor();
-                        if(!ptr) return;
-                        hoverTimer = setTimeout(() => sendHover(ptr, t), HOVER_MS);
-                    });
-                    sink.addEventListener('mouseleave', () => { clearTimeout(hoverTimer); hoverPtr = null; hideAnchor(); });
-                    sink.addEventListener('input', () => { clearTimeout(hoverTimer); hoverPtr = null; hideAnchor(); });
-                    codeEl.addEventListener('scroll', hideAnchor);
-
-                    sink.dispatchEvent(new Event('input'));
-                    sink.focus();
-
-                    const contextFragment = \""+context_behaviour+"\";
-                    const ctxAnchorID = "+js_lit(capture_node(context_anchor))+";
-                    const ctxAnchor = document.getElementById(ctxAnchorID);
-
-                    let ctxOpen = false;
-                    let ctxPtr = null;
-
-                    function hideCtx() {
-                        ctxOpen = false;
-                        ctxPtr = null;
-                        ctxAnchor.style.visibility = 'hidden';
-                    }
-
-                    function placeCtx(ev) {
-                        const c = codeEl.getBoundingClientRect();
-                        ctxAnchor.style.visibility = 'hidden';
-                        ctxAnchor.style.left = (ev.clientX - c.left + codeEl.scrollLeft) + 'px';
-                        ctxAnchor.style.top  = (ev.clientY - c.top  + codeEl.scrollTop) + 'px';
-                    }
-
-                    new MutationObserver(() => {
-                        const p = ctxAnchor.firstElementChild;
-                        const has = p && p.childNodes.length && ctxOpen;
-                        ctxAnchor.style.visibility = has ? 'visible' : 'hidden';
-                        if(!has) return;
-                        const r = ctxAnchor.getBoundingClientRect();
-                        const c = codeEl.getBoundingClientRect();
-                        if(r.right > c.right)   ctxAnchor.style.left = (parseFloat(ctxAnchor.style.left) - (r.right - c.right)) + 'px';
-                        if(r.bottom > c.bottom) ctxAnchor.style.top  = (parseFloat(ctxAnchor.style.top)  - r.height) + 'px';
-                    }).observe(ctxAnchor, {childList: true, subtree: true});
-
-                    sink.addEventListener('contextmenu', ev => {
-                        const t = tokAt(ev.clientX, ev.clientY);
-                        if(!t) { hideCtx(); return; }          
-                        ev.preventDefault();
-                        clearTimeout(hoverTimer); hoverPtr = null; hideAnchor();  
-                        placeCtx(ev);
-                        ctxOpen = true;
-                        ctxPtr = t.dataset.ptr;
-                        new Function(fill_capture(contextFragment, JSON.stringify(ctxPtr))).call(sink);
-                    });
-
-                    document.addEventListener('mousedown', ev => {
-                        if(ctxOpen && !ctxAnchor.contains(ev.target)) hideCtx();
-                    });
-                    document.addEventListener('keydown', ev => { if(ev.key === 'Escape') hideCtx(); });
-                    sink.addEventListener('input', hideCtx);
-                    codeEl.addEventListener('scroll', hideCtx);
-                    window.addEventListener('blur', hideCtx);
-                ";
+                }
             }
-        }
-
-        button {
-            standard_button_theme;
-            text "RUN";
-            "background-color" : "gainsboro";
-            "onclick" : capture(
-                string mycode ; "getel("+js_lit(capture_node(textarea__the_sink))+").value"
+        } else {
+            sync_with_database;
+            string ws_connect_behaviour = capture(
+                string s_classcode ; "[ANY]",
+                string s_guestid ; "[ANY]"
             ){
-                compile_and_run(unescape_html(mycode));
-            }
+                if(s_classcode.length==0) {s_classcode="GLOBAL";}
+                sync_class(s_classcode);
+                sync_user_provide_cookie(s_guestid);
+                print("Unit ",unit_uid," entered class ",capture_ptr(class)," with cfd ",cfd);
+                Ptr cfds = class[0]["CFDs"];        
+                cfds.try_lock_forever_then {
+                    bool not_in = cfds.none(v => {v==cfd});
+                    if(not_in) {
+                        cfds.push(cfd);
+                    }
+                }
+                
+                page_root.reload;
+            };
+
+            script "
+                const wsURL = new URL(window.location.href);
+                wsURL.protocol =
+                wsURL.protocol === 'https:' ? 'wss:' : 'ws:';
+                wsURL.hash = '';
+                const ws = new WebSocket(wsURL.href);
+                window.ws = ws;
+
+                ws.onopen = () => {
+                    console.log('WebSocket connected');
+                    eval(fill_capture(\""+ws_connect_behaviour+"\",\""+js_lit(get_cookie(current_request,"classcode"))+"\",\""+js_lit(user.label)+"\"));
+                };
+                ws.onmessage = (event) => {
+                    read_run_response(event.data);
+                };
+                ws.onclose = () => {
+                    console.log('WebSocket closed');
+                };
+                ws.onerror = (error) => {
+                    console.log('WebSocket error', error);
+                };
+            ";
+        
+            text "Connecting websocket";
         }
     }
 }

@@ -385,6 +385,13 @@ register option;
     }
 }
 
+global string object_to_js(Object ob) {
+    string asjs = "";
+    ob.cells((k,v) => {if(asjs.length>0) {asjs+=", ";} string toadd = to_string(v); if((V#v)==#string){toadd=escape_string_and_quote(toadd);} asjs+=to_string(escape_string_and_quote(k),": ",toadd);});
+    asjs = "{"+asjs+"}";
+    return asjs;
+}
+
 global int emit_js(string js) {
     string& src = ctx_source;
     if(src!=0) {if(src=="go") {} else { src.append("@"); }}

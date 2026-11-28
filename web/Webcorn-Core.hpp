@@ -28,6 +28,9 @@
     #define CLOSE_SOCKET(fd) ::close(fd)
     #define READ_SOCKET(fd, buf, len) ::read(fd, buf, len)
     #define WRITE_SOCKET(fd, buf, len) ::write(fd, buf, len)
+
+    #include <sys/wait.h>
+    #include <signal.h>
 #endif
 
 #if USE_TLS 
@@ -179,15 +182,15 @@ namespace Acorn {
             list<qeue_request> requests;
             bool authourized = false;
 
-            uint32_t getfd() {std::lock_guard<std::mutex> lock(units_mutex); return units[unit]->types.index;}
-            std::string getlabel() {std::lock_guard<std::mutex> lock(units_mutex); return units[unit]->types.label.to_std();}
-            uint32_t gethash() {std::lock_guard<std::mutex> lock(units_mutex); return units[unit]->types.hash;}
-            void setfd(uint32_t fd) {std::lock_guard<std::mutex> lock(units_mutex); units[unit]->types.index = fd;}
-            void setlabel(const std::string& label) {std::lock_guard<std::mutex> lock(units_mutex); units[unit]->types.label = label; }
-            void sethash(const std::string& hashstr) {std::lock_guard<std::mutex> lock(units_mutex); units[unit]->types.hash = hashBytes(hashstr.data(), hashstr.length());}
-            void sethash(uint32_t hash) {std::lock_guard<std::mutex> lock(units_mutex); units[unit]->types.hash = hash;}
+            uint32_t getfd() {return retrive_unit(unit)->types.index;}
+            std::string getlabel() {return retrive_unit(unit)->types.label.to_std();}
+            uint32_t gethash() {return retrive_unit(unit)->types.hash;}
+            void setfd(uint32_t fd) {retrive_unit(unit)->types.index = fd;}
+            void setlabel(const std::string& label) {retrive_unit(unit)->types.label = label; }
+            void sethash(const std::string& hashstr) {retrive_unit(unit)->types.hash = hashBytes(hashstr.data(), hashstr.length());}
+            void sethash(uint32_t hash) {retrive_unit(unit)->types.hash = hash;}
 
-            bool needshelp() {std::lock_guard<std::mutex> lock(units_mutex); return !units[unit]->types.live;}
+            bool needshelp() {return !retrive_unit(unit)->types.live;}
         };
 
         struct Bot : q_object {
@@ -262,7 +265,7 @@ namespace Acorn {
             while(!types.live) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(100));
             }
-           // rint("Unit ",uid," was answered ");
+           //print("Unit ",uid," was answered ");
         }
         uint32_t cry_id = add_function("cry",[this](Context& ctx){
             standard_sub_process(ctx);
@@ -377,6 +380,82 @@ namespace Acorn {
         #if USE_TLS
             g_ptr<tls_conn> current_tls;
         #endif
+
+        int spawn_process(const std::string& command, const std::string& logpath) {
+            #ifdef _WIN32
+                return -1;
+            #else
+                list<std::string> parts = split_str(command,' ');
+                std::vector<char*> argv;
+                for(int i=0;i<parts.length();i++) argv.push_back((char*)parts[i].c_str());
+                argv.push_back(nullptr);
+
+                int logfd = -1;
+                if(!logpath.empty()) logfd = open(logpath.c_str(), O_WRONLY|O_CREAT|O_APPEND, 0644);
+
+                pid_t pid = fork();
+                if(pid < 0) {if(logfd>=0) ::close(logfd); return -1;}
+                if(pid == 0) {
+                    if(logfd >= 0) {dup2(logfd,1); dup2(logfd,2);}
+                    for(int fd=3; fd<1024; fd++) ::close(fd);
+                    execv(argv[0], argv.data());
+                    _exit(127);
+                }
+                {std::lock_guard<std::mutex> lock(proc_mutex); proc_children.put((uint32_t)pid,true);}
+                if(logfd >= 0) ::close(logfd);
+                return (int)pid;
+            #endif
+        }
+        uint32_t process_spawn_id = add_function("process_spawn",[this](Context& ctx){
+            standard_sub_process(ctx);
+            std::string command = ctx.node().getString(0).to_std();
+            std::string logpath = ctx.node().children().length()>1 ? ctx.node().getString(1).to_std() : "";
+            int pid = spawn_process(command,logpath);
+            ctx.node().value().set((void*)&pid);
+        },4,int_id);
+
+        static inline std::mutex proc_mutex;
+        static inline map<uint32_t,bool> proc_children; //pids we spawned
+        static inline map<uint32_t,int>  proc_exit;     //cached exit codes
+
+        // -1 running, -2 unknown pid, otherwise the exit code (128+signal if killed)
+        int process_status(int pid) {
+            #ifdef _WIN32
+                return -2;
+            #else
+                std::lock_guard<std::mutex> lock(proc_mutex);
+                if(pid <= 1 || !proc_children.hasKey((uint32_t)pid)) return -2;
+                if(proc_exit.hasKey((uint32_t)pid)) return proc_exit.get((uint32_t)pid);
+                int status = 0;
+                pid_t r = waitpid((pid_t)pid, &status, WNOHANG);
+                if(r == 0) return -1;
+                if(r < 0) return -2;
+                int code = WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
+                proc_exit.put((uint32_t)pid, code);
+                return code;
+            #endif
+        }
+
+        int process_kill(int pid) {
+            #ifdef _WIN32
+                return -1;
+            #else
+                std::lock_guard<std::mutex> lock(proc_mutex);
+                if(pid <= 1 || !proc_children.hasKey((uint32_t)pid)) return -1;
+                return ::kill((pid_t)pid, SIGTERM);
+            #endif
+        }
+
+        uint32_t process_status_id = add_function("process_status",[this](Context& ctx){
+            standard_sub_process(ctx);
+            int result = process_status(ctx.node().getInt(0));
+            ctx.node().value().set((void*)&result);
+        },4,int_id);
+        uint32_t process_kill_id = add_function("process_kill",[this](Context& ctx){
+            standard_sub_process(ctx);
+            int result = process_kill(ctx.node().getInt(0));
+            ctx.node().value().set((void*)&result);
+        },4,int_id);
 
         int webcorn_socket() {
             int server_fd = socket(AF_INET, SOCK_STREAM, 0);
@@ -632,7 +711,7 @@ namespace Acorn {
                 if(!bot) {
                     g_ptr<Bot> new_bot = make<Bot>();
                     new_bot->thread = make<Thread>();
-                    g_ptr<Webcorn_Core> webcorn = make_unit<Webcorn_Core>();
+                    Webcorn_Core* webcorn = new Webcorn_Core();
                     webcorn->uargs << uargs;
                     new_bot->unit = webcorn;
                     bots << new_bot;
@@ -710,14 +789,7 @@ namespace Acorn {
             });
         });
 
-        std::string get_compiler_flag(const std::string& flag) {
-            for(std::string& a : uargs) {
-                if(a.find(flag) == 0) {
-                    return a.substr(flag.length()+1); //Everything after the prefix
-                }
-            }
-            return "";
-        }
+
 
         //This is a thistle specific thing for now, until I can generilize it.
         uint32_t ledgerpool = 0;
@@ -731,7 +803,7 @@ namespace Acorn {
             //print("Session path: ",sessionpath);
 
             while(true) {
-                g_ptr<Webcorn_Core> unit = nullptr;
+                Webcorn_Core* unit = nullptr;
                 qeue_request queued;
                 bool has_queued = false;
                 g_ptr<Server> server = nullptr;
@@ -739,7 +811,7 @@ namespace Acorn {
                     std::lock_guard<std::mutex> lock(servers_mutex);
                     for(int i=0;i<servers.length();i++) {
                         if(servers[i]->needshelp()) {
-                            unit = as<Webcorn_Core>(units[servers[i]->unit]);
+                            unit = dynamic_cast<Webcorn_Core*>(retrive_unit(servers[i]->unit));
                             server = servers[i];
                             break;
                         } 
@@ -774,7 +846,7 @@ namespace Acorn {
                 else if(has_queued) {
                     //print(green("Fuffiled a qeued request"));
                     #if USE_TLS
-                        as<Webcorn_Core>(units[server->unit])->current_tls = queued.tls;
+                    dynamic_cast<Webcorn_Core*>(retrive_unit(server->unit))->current_tls = queued.tls;
                     #endif
                     server->setlabel(queued.message);
                     server->setfd(queued.fd);
@@ -859,7 +931,7 @@ namespace Acorn {
                         // }
                         g_ptr<Server> new_server = make<Server>();
                         new_server->thread = make<Thread>();
-                        g_ptr<Webcorn_Core> webcorn = make_unit<Webcorn_Core>();
+                        Webcorn_Core* webcorn = new Webcorn_Core();
                         webcorn->uargs << uargs;
                         new_server->unit = webcorn->uid;
                         new_server->sethash(0);
@@ -887,7 +959,7 @@ namespace Acorn {
                 std::lock_guard<std::mutex> lock(servers_mutex);
                 g_ptr<Server> new_server = make<Server>();
                 new_server->thread = make<Thread>();
-                g_ptr<Webcorn_Core> webcorn = make_unit<Webcorn_Core>();
+                Webcorn_Core* webcorn = new Webcorn_Core();
                 webcorn->uargs << uargs;
                 new_server->unit = webcorn->uid;
                 new_server->sethash(0);
@@ -915,7 +987,7 @@ namespace Acorn {
                     for(int i=0;i<servers.length();i++) {
                         if(servers[i]->unit>1) {
                             print("Terminated unit ",servers[i]->unit);
-                            g_ptr<Unit> unit = units[servers[i]->unit];
+                            Unit* unit = retrive_unit(servers[i]->unit);
                             unit->suspend();
                             int fd = servers[i]->getfd();
                             if(fd > 0) CLOSE_SOCKET(fd);
@@ -1179,8 +1251,8 @@ namespace Acorn {
 
         uint32_t make_webcorn_id = add_function("make_webcorn",[this](Context& ctx){
             standard_sub_process(ctx);
-            auto unit = make_unit<Webcorn_Core>();
-            uint32_t unitid = (uint32_t)unit->uid;
+            Webcorn_Core* webcorn = new Webcorn_Core();
+            uint32_t unitid = (uint32_t)webcorn->uid;
             ctx.node().value().set((void*)&unitid);
         },4,int_id);
 
@@ -1189,7 +1261,7 @@ namespace Acorn {
             standard_sub_process(ctx);
             int unitid = *(int*)ctx.node().children()[0].value().get();
             std::string source = string(*(Ptr*)ctx.node().children()[1].value().get()).to_std();
-            g_ptr<Webcorn_Core> unit = as<Webcorn_Core>(units[unitid]);
+            Webcorn_Core* unit = dynamic_cast<Webcorn_Core*>(retrive_unit(unitid));
             Node root = unit->process(source);
             unit->compile(root);
             //unit->start_logged_stage(unit->x_handlers);
@@ -1216,7 +1288,7 @@ namespace Acorn {
             standard_sub_process(ctx);
             int unitid = *(int*)ctx.node().children()[0].value().get();
             std::string source = string(*(Ptr*)ctx.node().children()[1].value().get()).to_std();
-            g_ptr<Webcorn_Core> unit = as<Webcorn_Core>(units[unitid]);
+            Webcorn_Core* unit = dynamic_cast<Webcorn_Core*>(retrive_unit(unitid));
             Node root = unit->process(source);
             unit->run(root);
         });
@@ -1400,6 +1472,11 @@ namespace Acorn {
             std::string unescaped = html_unescape_string(content.to_std());
             string output = resolve_string_ticket(ctx.node());
             output = unescaped;
+        },sizeof(Ptr),string_id);
+        uint32_t ansi_to_html_id = add_function("ansi_to_html",[this](Context& ctx){
+            standard_sub_process(ctx);
+            string content = resolve_string_ticket(ctx.node().children()[0]);
+            resolve_string_ticket(ctx.node()) = ansi_to_html(content.to_std());
         },sizeof(Ptr),string_id);
 
         bool resolve_prop_names(Context& ctx, Node c, std::string& prop, std::string& val) {
@@ -2293,81 +2370,85 @@ namespace Acorn {
             //     }
             // };
 
-            add_function("pebble_kludge_compile_and_run",[this](Context& ctx){
+            add_function("acquire_webcorn_unit",[this](Context& ctx){
                 standard_sub_process(ctx);
-    
-                g_ptr<Webcorn_Core> compiler = nullptr;
-                {
-                    std::lock_guard<std::mutex> lock(units_mutex);
-                    for(int i=uid;i<units.length();i++) {
-                        if(units[i]->unit_label == "FirsCompiler") {
-                            compiler = as<Webcorn_Core>(units[i]);
-                            break;
-                        }
-                    }
-                }
-                if(!compiler) {
-                    compiler = make_unit<Webcorn_Core>();
-                    compiler->unit_label = "FirsCompiler";
-                }
-    
-                Stage* old_stage = compiler->active_stage;
-                std::string source = ctx.node().getString(0).to_std();
-                float old_at_x = compiler->at_x; float old_at_y = compiler->at_y; float old_at_z = compiler->at_z;
-                compiler->at_x = 0.0f; compiler->at_y = 0.0f; compiler->last_z++; compiler->at_z = compiler->last_z;
-                Node root = compiler->process(source);
-                root.z(compiler->at_z);
-                compiler->at_x = old_at_x; compiler->at_y = old_at_y; compiler->at_z = old_at_z;
-                compiler->compile(root);
-                compiler->start_logged_stage(x_handlers);
-                compiler->standard_travel_pass(root);
-                compiler->end_logged_stage();
-                compiler->active_stage = old_stage;
-            });
-            add_function("pebble_refragment",[this](Context& ctx){
-                standard_sub_process(ctx);
-                string fragment = ctx.node().getString(0);
-                string nodeid = ctx.node().getString(1);
-                string domid = ctx.node().getString(2);
-                string source_text = ctx.node().getString(3);
+                std::string label = ctx.node().getString(0).to_std();
+                Ptr p = acquire_unit<Webcorn_Core>(label);
+                ctx.node().value().set((void*)&p);
+            },sizeof(Ptr),subunit_id);
 
-                std::string config = ctx.node().getString(4).to_std();
-                map<std::string,std::string> config_settings;
-                if(!config.empty()) {
-                    for(auto& prop : split_str(config,';')) {
-                        if(!prop.empty()) {
-                            list<std::string> props = split_str(prop,'=');
-                            if(props.length()==2) {
-                                print("Config setting: ",prop);
-                                config_settings.put(props[0],props[1]);
-                            } else {
-                                print(red("Bad config prop: "),prop);
+         
+
+        add_function("pebble_refragment",[this](Context& ctx){
+            standard_sub_process(ctx);
+            std::string fallback_str = "3";
+            string fragment = ctx.node().getString(0);
+            string nodeid = ctx.node().getString(1);
+            string domid = ctx.node().getString(2);
+            string source_text = ctx.node().getString(3);
+
+            ColCol& config = resolve_to_pool(ctx.node().getPtr(4));
+            Col& config_col = config[0];
+            bool use_diffing = false;
+            int maxstage = 3;
+            int verbosity = 0;
+            if(!config_col.empty()) {
+                list<CCol*> allcells = config_col.allCells(); 
+                for(uint32_t i=0;i<allcells.length();i++) {
+                    std::string label = ((QString&)*allcells[i]).to_std();
+                    Col& data = resolve_to_col(*(Ptr*)config_col.get(allcells[i]->index)); 
+                    print("PROP ",label," : ",column_to_string(data));
+                    if(label=="diffing") {use_diffing = *(bool*)data[0];}
+                    else if(label=="maxstage") {maxstage = *(int*)data[0];}
+                    else if(label=="verbosity") {verbosity = *(int*)data[0];}
+                }
+            }
+
+            print("Recived fragment");
+            Log::Line total_time; total_time.start();
+
+            // Workshop_Unit* compiler = dynamic_cast<Workshop_Unit*>(retrive_unit(ctx.node().getPtr(5).unit));
+            Webcorn_Core* compiler = dynamic_cast<Webcorn_Core*>(retrive_unit(ctx.node().getPtr(5).unit));
+            if(use_diffing) {
+                std::string diff = source_text.to_std();
+                print("DIFF: ",diff);
+                if(!diff.empty()) {
+                    size_t lastsplit = 0;
+                    size_t splitat = diff.find(' ');
+                    uint32_t onfield = 0;
+                    while(splitat != std::string::npos) {
+                        std::string chunk = diff.substr(lastsplit,splitat-lastsplit);
+                        switch(onfield%4) {
+                            case 0: { //Start coords
+                                print("Start coords: ",chunk);
+                                break;
                             }
+                            case 1: { //End coords
+                                print("End coords: ",chunk);
+                                break;
+                            }
+                            case 2: { //Ptrs
+                                print("Ptrs coords: ",chunk);
+                                break;
+                            }
+                            case 3: { //Textlength
+                                print("Textlength: ",chunk);
+                                int textlen = std::stoi(chunk);
+                                size_t textstart = splitat + 1;
+                                std::string text = diff.substr(textstart, textlen);
+                                print("Text: ", escape_string(text, true));
+                                splitat = textstart + textlen;
+                                break;
+                            }
+                            default: throw_error("webcorn::pebble_refragment MALFORMED DIFF!");
                         }
+
+                        lastsplit = splitat + 1;
+                        splitat = diff.find(' ', lastsplit);
+                        onfield++;
                     }
                 }
-
-                print("Recived fragment");
-                Log::Line total_time; total_time.start();
-
-                g_ptr<Webcorn_Core> compiler = nullptr;
-                {
-                    std::lock_guard<std::mutex> lock(units_mutex);
-                    for(int i=uid;i<units.length();i++) {
-                        if(units[i]->unit_label == "FirsCompiler") {
-                            compiler = as<Webcorn_Core>(units[i]);
-                            break;
-                        }
-                    }
-                }
-                if(!compiler) {
-                    compiler = make_unit<Webcorn_Core>();
-                    compiler->unit_label = "FirsCompiler";
-                }
-
-                std::string fallback_str = "3";
-                int maxstage = std::stoi(config_settings.getOrDefault("maxstage",fallback_str));
-
+            } else {
                 // print("Compiler at ",compiler->uid);
                 // print_column(resolve_to_col(source_text));
                 Node root = deadptr;
@@ -2412,7 +2493,11 @@ namespace Acorn {
                 }
                 if(maxstage>=1) {
                     print("Compiled fragment in ",ftime(l.end()));
-                    print(compiler->node_to_string(root));
+                    if(verbosity>0) {
+                        print(compiler->node_to_string(root,0,0,VRB_MODE_DEFAULT|VRB_QUAL_NODE_LONG));
+                    } else {
+                        print(compiler->node_to_string(root));
+                    }
                 }
                 if(compiler->UERROR_FLAG) {
                     for(auto& s : compiler->UERRORS) {
@@ -2444,6 +2529,7 @@ namespace Acorn {
                 
                         std::string cls = "tok";
                         if(n.type()!=0) cls+=" "+labels[n.type()];
+                        if(n.type()==literal_id) {text = escape_string(text);}
                 
                         lines[y] += "<span class='"+cls+"' style='left:"+std::to_string(x)+"ch' data-ptr='"+capture_ptr(n)+"'>"+text+ "</span>";
                     }
@@ -2467,28 +2553,29 @@ namespace Acorn {
                 // subunit.gen++;
                 // compiler->subunits.free.push(compiler->indexof_subunit(subunit.storage)); //<- Make a proper method later
                 // nuke_subunit(subunit);
+            }
 
-                print("Processed fragment in ",ftime(total_time.end()));
-            },sizeof(Ptr),string_id);
+            print("Processed fragment in ",ftime(total_time.end()));
+        },sizeof(Ptr),string_id);
 
             //Still a WIP, finish later when multi-device scaling becomes a concearn
-            g_ptr<Webcorn_Core> transactor = nullptr;
-            for(int i=0;i<units.length();i++) {
-                if(units[i]->unit_label=="transactor_constructor") {
-                    transactor = this;
-                    break;
-                }
-                if(units[i]->unit_label=="transactor") {
-                    transactor = as<Webcorn_Core>(units[i]);
-                }
-            }
-            if(!transactor) {
-                std::string old_label = unit_label;
-                unit_label = "transactor_constructor";
-                transactor = make_unit<Webcorn_Core>();
-                transactor->unit_label = "transactor";
-                unit_label = old_label;
-            }
+            Webcorn_Core* transactor = nullptr;
+            // for(int i=0;i<units.length();i++) {
+            //     if(units[i]->unit_label=="transactor_constructor") {
+            //         transactor = this;
+            //         break;
+            //     }
+            //     if(units[i]->unit_label=="transactor") {
+            //         transactor = as<Webcorn_Core>(units[i]);
+            //     }
+            // }
+            // if(!transactor) {
+            //     std::string old_label = unit_label;
+            //     unit_label = "transactor_constructor";
+            //     transactor = make_unit<Webcorn_Core>();
+            //     transactor->unit_label = "transactor";
+            //     unit_label = old_label;
+            // }
 
             uint32_t RemotePtr_id = make_YAPA_type("RemotePtr",3,true);
             add_function("make_remote",[this](Context& ctx){
@@ -2498,7 +2585,7 @@ namespace Acorn {
                 ctx.node().set((void*)&remote);
             },sizeof(Ptr),RemotePtr_id);
             add_function("make_new_remote",[this](Context& ctx){
-                g_ptr<Webcorn_Core> workshop = make_unit<Webcorn_Core>();
+                Webcorn_Core* workshop = new Webcorn_Core();
                 workshop->uargs << uargs;
                 Ptr remote(workshop->uid,0,0,0,0);
                 remote.cachelevel = 5;
@@ -2621,173 +2708,6 @@ namespace Acorn {
                     resolve_string_ticket(ctx.node()) = value_as_string(expr.value());
                 }
             },sizeof(Ptr),string_id);
-
-
-            x_handlers[make_tokenized_keyword("mem_test")] = [this](Context& ctx){
-                uint32_t host_before = 0;
-                uint32_t host_after = 0;
-                for(int t = 0; t < types.length(); t++) {
-                    for(int c = 0; c < types[t].length(); c++) {
-                        host_before += types[t][c].size;
-                    }
-                }
-
-                int iterations = 200;
-                //readFile("web/webtest.gld");
-                std::string sample = 
-                //"int i = 5; print(i);"; 
-                "Ptr Ptr Ptr int double_nested;\n"
-                "Ptr Ptr int nested;\n"
-                "Ptr int nums;\n"
-                "nums.push(3);\n"
-                "nums.push(8);\n"
-                "nested.push(nums);\n"
-                "Ptr int tums;\n"
-                "tums.push(12);\n"
-                "tums.push(14);\n"
-                "nested.push(tums);\n"
-                "double_nested.push(nested);\n"
-                "print(double_nested.get(0).get(0).get(0));\n"
-                "print(double_nested.get(0).get(0).get(1));\n"
-                "print(double_nested.get(0).get(1).get(0));\n"
-                "print(double_nested.get(0).get(1).get(1));\n";
-            
-                list<size_t> snapshots;
-                
-                for(int i = 0; i < iterations; i++) {
-                    size_t before = current_memory_usage();
-                    
-                    Log::Line total; total.start();
-                    Log::Line l; l.start();
-                    g_ptr<Webcorn_Core> twig = make_unit<Webcorn_Core>();
-                    print("INIT TIME: ",ftime(l.end())); l.start();
-                    Node root = twig->process(sample);
-                    print("PROCESS TIME: ",ftime(l.end())); l.start();
-                    twig->compile(root);
-                    print("COMPILE TIME: ",ftime(l.end())); l.start();
-                    twig->start_stage(x_handlers);
-                    twig->standard_travel_pass(root);
-                    print("EXECUTE TIME: ",ftime(l.end())); l.start();
-                    print("TOTAL TIME: ",ftime(total.end()));
-
-                    units.removeAt(twig->uid);
-                    twig->release();
-
-                    size_t after = current_memory_usage();
-                    snapshots << after;
-                    print("iter ",i,": ",before," -> ",after," (delta: ",((int64_t)after-(int64_t)before),")");
-                }
-
-                for(int t = 0; t < types.length(); t++) {
-                    for(int c = 0; c < types[t].length(); c++) {
-                        host_after += types[t][c].size;
-                    }
-                }
-                print("Host pool growth: ", (int)host_after - (int)host_before);
-                
-                // Print overall trend
-                if(snapshots.length() > 1) {
-                    int64_t total_growth = (int64_t)snapshots.last() - (int64_t)snapshots[0];
-                    print("Total growth over ",iterations," iterations: ",total_growth," bytes");
-                    print("Average per iteration: ",total_growth/iterations," bytes");
-                }
-            };
-
-            //DON"T USE UNTIL FIX BEUCASE SERVERS WORK DIFFRENTLY NOW!!!
-            x_handlers[make_tokenized_keyword("fragment_highlight")] = [this](Context& ctx) {
-                std::string source = ctx.sub().source().to_std();
-    
-                size_t first = source.find(" ");
-                size_t second = source.find(" ", first + 1);
-                
-                std::string target = source.substr(0, first);
-                std::string instruction = source.substr(first + 1, second - first - 1);
-                std::string content = source.substr(second + 1);
-
-                print("TARGET: ",target);
-                print("INSTRUCTION: ",instruction);
-                print("CONTENT: ",content);
-
-                print("MEMORY USED: ",current_memory_usage());
-
-                std::string out = "";
-                g_ptr<Webcorn_Core> twig = make_unit<Webcorn_Core>();
-                if(instruction=="compile") {
-                    Log::Line l; l.start();
-                    Node root = twig->process(content);
-                    twig->compile(root);
-                    double a_time = l.end(); l.start();
-                    out += fnodenet_to_string(root,Stamper{[this](Node n, list<int>& offsets){
-                        std::string to_return = n.name().to_std();
-                        if(n.type()!=0) {
-                            std::string nreturn = "<span class='"+labels[n.type()]+"'>"+to_return+"</span>";
-                            while((int)n.y()>=offsets.length()) {offsets<<0;}
-                            n.x(n.x()+offsets[(int)n.y()]);
-                            offsets[(int)n.y()]+=nreturn.length()-to_return.length();
-                            to_return = nreturn;
-                        }
-                        return to_return;
-                    },[this](Node n){
-                        list<Node> stamps;
-                        map<uint64_t,bool> visited;
-                        collect_stamps(n,stamps,visited);
-                        return stamps;
-                    }});
-                    double b_time = l.end(); 
-                    // l.start();
-                    //print_root(root);
-                    // double c_time = l.end();
-
-                    print("A: ",ftime(a_time));
-                    print("B: ",ftime(b_time));
-                    //print("C: ",ftime(c_time));
-
-                    // print(node_to_string(root));
-
-                    // recycle_node(root); //Deal with memory managment later, like in the mem_test
-                    // units.erase(twig);
-
-                    print("POST TWIG: ",current_memory_usage());
-
-                } else if(instruction=="end") {
-                    // print("REQUEST TO END: ",target," OF ",servers.length());
-                    // g_ptr<Server> to_end = get_server(target);
-                    // if(to_end) {
-                    //     ::close(to_end->fd); 
-                    //     to_end->fd = -1;
-                    //     to_end->thread->end();
-                    //     servers.erase(to_end);
-                    // } else {
-                    //     print(red("Unable to find server "+target+" to end"));
-                    // }
-                } else if(instruction=="preview") {
-                    Node root = twig->process(content);
-                    twig->run(root);
-
-                    int port_num = 8081;
-                    // for(auto c : root->children) {
-                    //     if(c->type==server_id) {
-                    //         for(auto sc : c->scope()->children) {
-                    //             if(sc->type==port_id) {
-                    //                 port_num = sc->left()->value->get<int>();
-                    //             }
-                    //         }
-                    //     }
-                    // }
-                    servers << twig->servers;
-                    // servers.last()->label = target;
-                    // print("SPINNING UP A NEW SERVER ON ",port_num," CALLED ",servers.last()->label);
-                    out = std::to_string(port_num);
-                } else if(instruction=="read") {
-                    out = readFile(content);
-                } else {
-                    print(red("Unrecognized instruction for fragment: "+ctx.sub().source().to_std()));
-                }
-                ctx.sub().source() = out;
-            };
-            
-
-
         }
     };
 }

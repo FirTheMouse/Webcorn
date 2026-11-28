@@ -1,0 +1,8 @@
+[38;5;18mX-776-X|8|512|0|G24* [0mTRAVEL_PASS [38;5;18mSource at: [0mX-776-X|1|1|0|G6587 [38;5;18mIndex: [0m0 
+[90m>subemit[LITERAL div, false, LITERAL , LITERAL ][0m | 
+    0: [34mD-506-D|0|95|0* [0mObject_GET:DOT [32mobj.get[0m [36m[D-506-D|9|12|0*][0m([32mUNDEFINED[0m)[C:2]{div}[Q: [3mDOT[23m, [3mEND[23m]
+     c0: [34mD-506-D|0|94|0* [0mIDENTIFIER:Object [32mobj[0m [36m[D-506-D|9|2|0*][0m([32mObject[0m[32m[32][0m [90mD-506-D|1|140|0*[0m @D-506-D|11|0|0*{div:[34mD-506-D|0|51|0[0m}, Quals: Object)(8,13){div}
+     c1: [34mD-506-D|0|97|0* [0mIDENTIFIER [32mget[0m [36m[D-506-D|9|3|0*][0m([32mUNDEFINED[0m)(12,13)[C:1]{div}[Q: [3mLPAREN[23m, [3mRPAREN[23m]
+       c0: [34mD-506-D|0|98|0* [0mLITERAL [32mDoes not exist[0m [36m[X-776-X|9|2335|0*][0m([32mstring[0m[32m[32][0m [90mD-506-D|1|141|0*> "Does not exist"[0m @X-776-X|11|1523|0*){div}[Q: [3mQUOTE[23m, [3mstring[23m, [3mQUOTE[23m] 
+  [38;5;18mRoot: [0m[34mX-776-X|0|410|0 [0mscope [32mif[0m [C:1][O:[34mX-776-X|0|398|0[0m]{ROOT}[Q: [3mLBRACE[23m, [3mRBRACE[23m] [31m
+ERROR IN TRAVEL_PASS[executing][0m[31m ON LINE 14[0m[31m: [0mObject get, Key not found[33m -> [0mBad col in string [Acorn-Core.hpp:311][33m -> [0mBad col in string [Acorn-Core.hpp:311][33m -> [0mBad col in string [Acorn-Core.hpp:311][33m -> [0mBad col in string [Acorn-Core.hpp:311][33m -> [0mTried to recycle 5 while an error was active [Acorn-Core.hpp:100][33m -> [0mTried to recycle 4 while an error was active [Acorn-Core.hpp:100][33m -> [0mTried to recycle 3 while an error was active [Acorn-Core.hpp:100][33m -> [0mTried to recycle 92 while an error was active [Acorn-Core.hpp:100][33m -> [0mError while recycling 3|92|0 [Acorn-Core.hpp:1159]

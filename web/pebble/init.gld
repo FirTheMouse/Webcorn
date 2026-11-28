@@ -1,14 +1,31 @@
+ColColCol database;
 if(unit_has_arg("--init")) {
     print("Pebble Reseting");
     ColColCol sub = usubunits.add(project_path+"data.gsu");
+    database = sub;
     ColCol common = sub.add("Common");
         Ptr flags = common.add(bool,"Flags");
+    sub.add("Classes");
+
+    ColColCol class_global = usubunits.add(project_path+"classes/GLOBAL.gsu");
+        ColCol class_global_common = class_global.add("Common");
+            class_global_common.add(Ptr,"Sessions");
+            class_global_common.add(int,"CFDs");
+        ColCol class_global_users = class_global.add("Users");
+            class_global_users;
+    class_global.clear_all_locks;
+    class_global.save;
+
+    Ptr class_database = database.get("Classes").add(string,"Lookup");
+    class_database.init(GLOBAL: project_path+"classes/GLOBAL.gsu");
+    class_database.clear_lock;
+
     sub.clear_all_locks;
     sub.save;
 } else {
     print("Loading database");
     tstart("database_load");
-    ColColCol database = load_subunit(project_path+"data.gsu");
+    database = load_subunit(project_path+"data.gsu");
     database.clear_all_locks;
     print("Database loaded in: ",tstop("database_load"));
 }

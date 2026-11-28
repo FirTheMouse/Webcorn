@@ -389,7 +389,7 @@ int main(int argc, char* argv[]) {
 
     #if TESTING_UNIT_ONLY  
         #if TESTING_LANGUGE_ONLY
-            g_ptr<Acorn::Compiler_Unit> u =  Acorn::make_unit<Acorn::Compiler_Unit>();
+            Acorn::Compiler_Unit* u =  new Acorn::Compiler_Unit();
             u->test_compiler();
             // g_ptr<Acorn::Nodenet_Unit> u =  Acorn::make_unit<Acorn::Nodenet_Unit>();
             // u->test_nodenet();
@@ -414,7 +414,7 @@ int main(int argc, char* argv[]) {
 
             // Acorn::test_acorn();
     
-            g_ptr<Acorn::Unit> u =  Acorn::make_unit<Acorn::Unit>();
+            Acorn::Unit* u =  new Acorn::Unit();
             u->test_unit();
 
             // g_ptr<Acorn::Unit> u =  Acorn::make_unit<Acorn::Unit>();
@@ -479,10 +479,10 @@ int main(int argc, char* argv[]) {
     #else 
         try {
             #if TESTING_LANGUGE_ONLY
-                g_ptr<Acorn::Workshop_Unit> acorn =  Acorn::make_unit<Acorn::Workshop_Unit>();
+                Acorn::Workshop_Unit* acorn =  new Acorn::Workshop_Unit();
                 acorn->run(acorn->process(readFile("GDSL/mixos-acorn/test.gld")));
             #else
-                g_ptr<Acorn::Webcorn_Core> webcorn =  Acorn::make_unit<Acorn::Webcorn_Core>();
+                Acorn::Webcorn_Core* webcorn =  new Acorn::Webcorn_Core();
                 //list<g_ptr<Acorn::Webcorn_Core>> webcorns;
 
                 //webcorn->setup_trace_res_flipbook();

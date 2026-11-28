@@ -1,6 +1,31 @@
-print("Starting webcorn");
+if(false) {
+    string datify(int d) {
+        string a_era = "";
+        int adjusted = 0;
+        if(d<1000) {
+            adjusted = 1000-d; a_era = "E";
+        } else if(d<1590) {
+            adjusted = d-1000; a_era = "ME";
+        } else if(d>=1590) {
+            adjusted = d-1590; a_era = "CE";
+        }
+        return to_string(d)+" C ("+to_string(adjusted)+" "+a_era+")";
+    }   
+
+    Ptr a = [
+        North: ["Cloudspire","Delia","Redclaw","Neuin","Greenlake","Crystalia","Coast Rapids","Frosthold"], 
+        Searas: ["Secia","Se Beri","Camora","Letia","Se Ecran","Borme","Vellara","Kamena","Emarār"],
+        Maritimes: ["Chora","Ressa","Vice","Seaston","Metter","Sherra","Silver City","Academy of Iscila"], 
+        Tamor: ["Edassa","Ma'Kut","Gahun","Kauhmut","Nidaji","Torkamena","Igri","Pris"],
+        MonWetia: ["Mor Sed","Mon Egay","Armona","Navarae","Tefkara","Se Eliar","Koregay","Ar Kamena"],
+        Kapenka: ["NORTH 1","NORTH 2","Kafas","MOUNTAINS","Desarmon","Arrus","Setoar","Melia","Edpagar"]
+    ]; 
+    setsidx(a,randi(0,a.length-1));
+    print(blue(datify(randi(0,2000))),"\n",green((*a).rand));
+}
 
 if(true) {
+    print("Starting webcorn");
     int units = 0;
     string arg_units = unit_get_arg("--units=");
     if(arg_units.length!=0) {
