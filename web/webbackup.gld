@@ -6427,3 +6427,72 @@ if(true) {
         }
     }
 }
+
+[:] PROP EDITOR
+
+ div the_props {
+            "display" : "flex";
+            "flex-direction" : "column";
+            "flex" : "1";
+            "min-height" : "0";
+            "overflow-y" : "auto";
+            "gap" : "3px";
+            "border" : "1px solid "+parchment_color_D1;
+            "border-radius" : "14px";
+            "padding" : "3px";
+            card.cells((k,v) => {
+                if(k=="Atk"||k=="Hp"||k=="CostType"||k=="Tribe"||k=="Points"||k=="Sigils") {continue;}
+                div {
+                    "display" : "flex";
+                    "justify-content" : "space-between";
+                    "align-items" : "center";
+
+                    if(designing) {
+                        button {
+                            standard_button_theme;
+                            "background-color" : parchment_color_D1;
+                            text "-";
+                            "onclick" : capture(
+                                js_do("event.stopPropagation();"),
+                                string fdest ; js_lit(capture_ptr(&card.as(Ptr).get(k))),
+                                string myval ; "this.value",
+                                string freloadable ; js_lit(capture_ptr(reloadable_container))
+                            ){
+                                sync_with_database;
+                                Object dest = retrive_ptr(fdest);
+                                dest.remove;
+                                class.save;
+                                Ptr reloadable = retrive_ptr(freloadable);
+                                if(is_live(reloadable)) {
+                                    emit_reload(ctx,reloadable);
+                                }
+                            }
+                        }
+
+                        input {
+                            content_conforming_input;
+                            "value" : k;
+                            "onclick" : "event.stopPropagation()";
+                            "onchange" : capture(
+                                string fdest ; js_lit(capture_ptr(&card.as(Ptr).get(k))),
+                                string myval ; "this.value",
+                                string freloadable ; js_lit(capture_ptr(reloadable_container))
+                            ){
+                                sync_with_database;
+                                Ptr dest = retrive_ptr(fdest);
+                                dest.celllabel(myval);
+                                class.save;
+                                Ptr reloadable = retrive_ptr(freloadable);
+                                if(is_live(reloadable)) {
+                                    emit_reload(ctx,reloadable);
+                                }
+                            }
+                        }
+                    } else {
+                        text k;
+                    }
+                    editable_field(&v);
+                }
+            });
+        }
+

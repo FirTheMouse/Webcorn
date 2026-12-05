@@ -622,13 +622,15 @@ route login {
     ){
         if(mynode.length>0) {
             if(is_live(class)) {
-                ctx_source = "@FRAG "+myDOMid+" "+pebble_refragment(fragment_behaviour,js_lit(mynode),myDOMid,unescape_html(mytext),class.config,acquire_webcorn_unit(class.label));
+                ctx_source = "@FRAG "+myDOMid+" "+escape_ats(pebble_refragment(fragment_behaviour,js_lit(mynode),myDOMid,unescape_html(mytext),class.config,acquire_webcorn_unit(class.label)));
             } else {
                 print(red("Some user attempted a refragment without a live class"));
             }
         }
     };
     global Node inspected_node = deadptr;
+    global Context inspected_context = deadptr;
+    global string inspected_errorpath = "";
 ##
 
 ##
@@ -649,14 +651,16 @@ route "" {
     class = deadptr;
     user = deadptr;
     "min-height" : "100vh";
+
     div page_root {
         "width" : "100%";
         "height" : "100%";
         "background-color" : pebble_color_D1;
         "display" : "flex"; 
-        "flex-direction" : "row";
+        "flex-direction" : "row";                    
         if(is_live(class)) {
             print(green("User "),user.label," has entered class");
+
 
             ColCol config_pool;
             Object config_obj = deadptr;
@@ -1082,6 +1086,7 @@ route "" {
                                         int w = x2 - x1;
                                         if(w < 1) { w = 1; }
                                         div {
+                                            "class" : "err";
                                             "position" : "absolute";
                                             "left" : "calc("+to_string(x1)+" * 1ch)";
                                             "top" : "calc("+to_string(y1)+" * "+code_lh+")";
@@ -1090,21 +1095,7 @@ route "" {
                                             "box-sizing" : "border-box";
                                             "border" : "1px solid rgba(241,76,76,0.8)";
                                             "background-color" : "rgba(241,76,76,0.12)";
-                                            "onmouseenter" : capture(){print(yellow("CLICK!"));}
-                                            if(false) {
-                                            if(file_exists(this_errorpath+"msg.txt")) {
-                                                div {
-                                                    "padding" : "4px";
-                                                    "overflow-x" : "scroll";
-                                                    text_theme;
-                                                    "background" : "#181818";
-                                                    "color" : "#cccccc";
-                                                    "white-space" : "pre";
-                                                    "font-family" : "monospace";
-                                                    html ansi_to_html(read_file(this_errorpath+"msg.txt"));
-                                                }
-                                            }
-                                            }
+                                            "data-errorpath" : this_errorpath;
                                         }
                                     }
                                 });
@@ -1129,6 +1120,65 @@ route "" {
                             "spellcheck" : "false";
                             "autocapitalize" : "off";
                         }
+
+                        hoisted hoisted div error_anchor {
+                            "position" : "absolute";
+                            "left" : "0px";
+                            "top" : "0px";
+                            "width" : "90%";
+                            "visibility" : "hidden";
+                            "pointer-events" : "auto";
+                            "z-index" : "10";
+                            hoisted hoisted hoisted div error_panel {
+                                "padding" : "4px";
+                                "overflow-x" : "scroll";
+                                "overflow-y" : "scroll";
+                                text_theme;
+                                "background" : "#181818";
+                                "color" : "#cccccc";
+                                "white-space" : "pre";
+                                "font-family" : "monospace";
+                                "display" : "flex"; "flex-direction" : "column";
+                                if(inspected_errorpath.length>0) {
+                                    if(file_exists(inspected_errorpath+"msg.txt")) {
+                                        string filepath_to_use = inspected_errorpath+"msg.txt";
+                                        div switcherbtns {
+                                            "display" : "flex"; "flex-direction" : "row";
+                                            list_files_in_directory(inspected_errorpath).filter(file => {file.ends(".txt");}).do(fileptr => {
+                                                string file = fileptr;
+                                                if(file!="pos.txt") {
+                                                    swticherbutton(file.substr(0,file.length-4),inspected_errorpath+file);
+                                                }
+                                            });
+                                        }
+                                        div error_message {
+                                            html ansi_to_html(read_file(filepath_to_use));
+                                        }
+                                        stateless template div swticherbutton(string label, string targetpath) {
+                                            button {
+                                                standard_button_theme;
+                                                if(label=="msg") {"display" : "none";}
+                                                "data-mylabel" : label;
+                                                text label;
+                                                "onclick" : capture(
+                                                    string newfilepath ; js_lit(targetpath),
+                                                    js_do("
+                                                        Array.from(getel("+js_lit(capture_node(switcherbtns))+").children).forEach(el => {
+                                                            if(el.dataset.mylabel==="+js_lit(label)+") {el.style.display='none';}
+                                                            else {el.style.display='flex';}
+                                                        });
+                                                    ");
+                                                ){
+                                                    filepath_to_use = newfilepath;
+                                                    error_message.reload;
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         hoisted hoisted div inspector_anchor {
                             "position" : "absolute";
                             "left" : "0px";
@@ -1239,6 +1289,15 @@ route "" {
                                 inspected_node = deadptr;
                             }
                         };
+                        string error_behaviour = capture(
+                            string thiserrorpath ; "[ANY]"
+                        ){
+                            if(thiserrorpath.length>0) {
+                                inspected_errorpath = thiserrorpath;
+                                error_panel.reload;
+                                inspected_errorpath = "";
+                            }
+                        };
 
                         script read_file(project_path+"diffing.js");
 
@@ -1330,6 +1389,10 @@ route "" {
                             const contextFragment = \""+context_behaviour+"\";
                             const ctxAnchorID = "+js_lit(capture_node(context_anchor))+";
                             const ctxAnchor = document.getElementById(ctxAnchorID);
+
+                            const errFragment = \""+error_behaviour+"\";
+                            const errAnchorID = "+js_lit(capture_node(error_anchor))+";
+                            const errAnchor = document.getElementById(errAnchorID);
 
                             const selID = "+js_lit(capture_node(the_selection))+";
                             const selEl = document.getElementById(selID);

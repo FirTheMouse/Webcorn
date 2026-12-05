@@ -24,7 +24,14 @@ function fill_capture(run, ...args) {
 }
 
 function clean_ats(instr) {
-    return instr.replace(/@/g, '.at.');
+    return instr.replace(/@/g, '&at;');
+}
+
+function escape_ats(instr) {
+    return instr.replace(/@/g, '&at;');
+}
+function unescape_ats(instr) {
+    return instr.replace(/&at;/g, '@');
 }
 
 
@@ -78,7 +85,7 @@ function read_run_response(response) {
     var to_return = '';
     const instructions = response.split('@');
     instructions.forEach(instr => {
-        instr = instr.replace(/&AT/g, '@');
+        instr = unescape_ats(instr);
         if(instr.startsWith('FRAG ')) {
             const space = instr.indexOf(' ', 5);
             const target = instr.slice(5, space);

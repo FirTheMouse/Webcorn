@@ -1,0 +1,2067 @@
+##
+    global string golden_color = " #dea426";
+    global string golden_color_L1 = "rgb(235, 175, 47)";
+    global string golden_color_D1 = "rgb(201, 150, 39)";
+
+    global string parchment_color = " #c9b184";
+    global string parchment_color_L1 = " #ddc69b";
+    global string parchment_color_D1 = " #ad9265";
+
+    global string pebble_color = "rgb(67, 67, 67)";
+    global string pebble_color_L2 = "rgb(110, 110, 110)";
+    global string pebble_color_L1 = "rgb(83, 83, 83)";
+    global string pebble_color_D1 = "rgb(52, 51, 51)";
+    global string pebble_color_D2 = "rgb(30, 30, 30)";
+
+    global string pine_color = "rgb(31, 60, 27)";
+    global string pine_color_L1 = "rgb(39, 76, 34)";
+##
+
+
+inlined card_theme {
+    "border-radius" : "8px";
+    "background-color" : "rgb(67, 67, 67)";
+}
+inlined main_font {
+    "font-family" : "system-ui, sans-serif";
+}
+inlined golden_font {
+    "font-family" : "'Short Stack', system-ui, sans-serif";
+}
+inlined metal_font {
+    "font-family" : "'Walter Turncoat', system-ui, sans-serif";
+}   
+inlined text_theme {
+    "font-size" : "0.7rem";
+    "font-weight" : "600";
+    main_font;
+}
+inlined messy_text_theme {
+    "font-size" : "0.7rem";
+    "font-weight" : "800";
+    metal_font;
+}
+inlined text_one_theme {
+    "font-size" : "0.7rem";
+    "font-weight" : "800";
+    "color" : " rgb(251, 251, 251)";
+    main_font;
+}
+inlined text_two_theme {
+    "font-size" : "12px";
+    "font-weight" : "400";
+    "color" : " rgb(207, 207, 207)";
+    main_font;
+}
+inlined text_three_theme {
+    "font-size" : "10px";
+    "font-weight" : "400";
+    "color" : " rgb(210, 210, 210)";
+    main_font;
+}
+inlined standard_button_theme {
+    "border" : "none";
+    "border-radius" : "8px";
+    "padding" : "6px";
+    text_theme;
+}
+inlined air_input_theme {
+    "border" : "none";
+    "border-bottom" : "2px solid rgb(200,200,200)";
+    "background-color" : "transparent";
+    "padding" : "0px 4px";
+    text_theme;
+}
+
+inlined hoverable_theme {
+    "background-color" : transparent;
+    "transition" : "background-color 0.15s ease";
+    "onmouseenter" : "if(this.style.backgroundColor==='transparent')this.style.backgroundColor='rgba(0,0,0,0.04)'";
+    "onmouseleave" : "if(this.style.backgroundColor==='rgba(0, 0, 0, 0.04)')this.style.backgroundColor='transparent'";
+}
+inlined skeleton_pulse {
+    "background" : "linear-gradient(90deg, rgb(60,60,60) 25%, rgb(80,80,80) 50%, rgb(60,60,60) 75%)";
+    "background-size" : "200% 100%";
+    "animation" : "skeleton_pulse 1.5s infinite";
+}
+
+void standard_header {
+    html '<meta name="viewport" content="width=device-width, initial-scale=1">';
+
+    style "
+        @import url('https://fonts.googleapis.com/css2?family=Short+Stack&display=swap');
+        @import url('https://fonts.googleapis.com/css2?family=Walter+Turncoat&display=swap');
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        html { font-size: 17px; }
+        @media (min-width: 560px) {
+            html { font-size: 20px; }
+        }
+        @keyframes skeleton_pulse { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+
+        input:focus {
+            outline: none;
+            box-shadow: none;
+        }
+    ";
+    style "
+        .ER_black{color:#878787}.ER_red{color:#d75959}.ER_green{color:#0dbc79}.ER_yellow{color:#e5e510}.ER_blue{color:#4e8ed3}.ER_magenta{color:#c353c3}.ER_cyan{color:#11a8cd}.ER_white{color:#e5e5e5}
+        .ER_bright_black{color:#848484}.ER_bright_red{color:#f14c4c}.ER_bright_green{color:#23d18b}.ER_bright_yellow{color:#f5f543}.ER_bright_blue{color:#3b8eea}.ER_bright_magenta{color:#d670d6}.ER_bright_cyan{color:#29b8db}.ER_bright_white{color:#e5e5e5}
+        .ER_bg_black{background-color:#878787}.ER_bg_red{background-color:#cd3131}.ER_bg_green{background-color:#0dbc79}.ER_bg_yellow{background-color:#e5e510}.ER_bg_blue{background-color:#2472c8}.ER_bg_magenta{background-color:#bc3fbc}.ER_bg_cyan{background-color:#11a8cd}.ER_bg_white{background-color:#e5e5e5}
+        .ER_bg_bright_black{background-color:#848484}.ER_bg_bright_red{background-color:#f14c4c}.ER_bg_bright_green{background-color:#23d18b}.ER_bg_bright_yellow{background-color:#f5f543}.ER_bg_bright_blue{background-color:#3b8eea}.ER_bg_bright_magenta{background-color:#d670d6}.ER_bg_bright_cyan{background-color:#29b8db}.ER_bg_bright_white{background-color:#e5e5e5}
+        .ER_bold{font-weight:bold}.ER_italic{font-style:italic}.ER_underline{text-decoration:underline}.ER_c18{color:#8787c7!important}
+    ";
+    script read_file("web/webcorn.js");
+}
+
+
+
+##
+    global string guestid;
+    global Object user;
+    global ColColCol class;
+    global ColColCol world;
+
+
+    global void sync_world(string worldcode) {
+        if(worldcode.length==0) {
+            print(red("Unable to sync world without a worldcode!"));
+        } else {
+            Ptr world_cache = cache["Worlds"]["Lookup"];
+            world = deadptr;
+            world_cache.try_read_forever_then {
+                if(world_cache.has(worldcode)) {
+                    world = world_cache[worldcode];
+                }
+            }
+            if(!is_live(world)) {
+                Ptr world_database = database["Worlds"]["Lookup"];
+                world_database.try_read_forever_then {
+                    if(world_database.has(worldcode)) {
+                        world = load_subunit(world_database[worldcode]);
+                        world.clear_all_locks;
+                    }
+                }
+                if(is_live(world)) {
+                    world_cache.try_lock_forever_then { 
+                        if(!world_cache.has(worldcode)) {
+                            world_cache.put(worldcode, world); 
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    global void sync_class(string classcode) {
+        Ptr class_cache = cache["Classes"]["Lookup"];
+        class = deadptr;
+        class_cache.try_read_forever_then {
+            if(class_cache.has(classcode)) {
+                class = class_cache[classcode];
+            }
+        }
+        if(!is_live(class)) {
+            Ptr class_database = database["Classes"]["Lookup"];
+            class_database.try_read_forever_then {
+                if(class_database.has(classcode)) {
+                    class = load_subunit(class_database[classcode]);
+                    class.clear_all_locks;
+                }
+            }
+            if(is_live(class)) {
+                class_cache.try_lock_forever_then { 
+                    if(!class_cache.has(classcode)) {
+                        class_cache.put(classcode, class); 
+                    }
+                }
+            }
+        }
+    }
+    global void sync_user_no_class() {
+        user = deadptr;
+        if(is_live(class)) {
+            guestid = get_cookie(current_request,"guestid");
+            ColCol users = class["Users"];
+            users.try_read_forever_then {
+                if(users.has(guestid)) {
+                    user = users[guestid];
+                } else {
+                    user = deadptr;
+                }
+            }
+        } else {
+            print(red("Class "+classcode+" was not found"));
+        }
+    }
+    global void sync_user_provide_cookie(string provided_guestid) {
+        user = deadptr;
+        if(is_live(class)) {
+            guestid = provided_guestid;
+            ColCol users = class["Users"];
+            users.try_read_forever_then {
+                if(users.has(guestid)) {
+                    user = users[guestid];
+                } else {
+                    user = deadptr;
+                }
+            }
+        } else {
+            print(red("Class "+classcode+" was not found"));
+        }
+    }
+    global void sync_user() {
+        string classcode = get_cookie(current_request,"classcode");
+        if(classcode.length==0) {
+            classcode = "GLOBAL";
+        }
+        sync_class(classcode);
+        sync_user_no_class;
+    }
+    global void sync_with_database() {
+        if(!has_state) {
+            sync_user;
+            if(is_live(class)) {
+                ColCol users = class["Users"];
+                if(!is_live(user)) {
+                    guestid = generate_token;
+                    response.append("HTTP/1.1 200 OK\r\n");
+                    response.append("Content-Type: text/html\r\n");
+                    response.append("Set-Cookie: guestid="+guestid+"; path=/; SameSite=Lax\r\n");
+                    users.try_lock_forever_then {
+                        user = users.Object().register(guestid);
+                    }
+                }
+            } else {
+                print(red("Unable to sync with database because no valid class was provided"));
+            }
+        }
+    }   
+##
+
+route join {
+    standard_header;
+    div {
+        "display": "flex";
+        "align-items" : "center";
+        "justify-content": "center";
+        "flex-direction" : "column";
+        "min-height" : "100vh";
+        background_theme;
+        if(request_arg.length>0) {
+            string classcode = request_arg;
+            sync_class(classcode);
+            if(is_live(class)) {
+                response.append("HTTP/1.1 200 OK\r\n");
+                response.append("Content-Type: text/html\r\n");
+                response.append("Set-Cookie: classcode="+classcode+"; path=/; SameSite=Lax\r\n");
+                text "Registered to "+classcode {"font-size" : "2rem"; text_theme;}
+                text "Please log in or register" {"font-size" : "2rem"; text_theme;}
+                button {
+                    "background-color" : "gainsboro";
+                    standard_button_theme;
+                    text "To login" {"font-size" : "1.2rem";}
+                    "onclick" : "window.location.href = '/login'";
+                }
+            } else {
+                text "Class "+classcode+" not found" {"font-size" : "2rem"; text_theme;}
+            }
+        }
+    } 
+}
+
+route login {
+    div {
+        standard_header;
+        background_theme;
+
+        response.append("HTTP/1.1 200 OK\r\n");
+        response.append("Content-Type: text/html\r\n");
+        response.append("Cache-Control: no-store\r\n");
+        sync_user;
+
+        string classcode_cookie = get_cookie(current_request,"classcode");
+        if(classcode_cookie.length==0) {
+            classcode_cookie = "GLOBAL";
+        }      
+
+        bool user_registered = false;
+        if(is_live(user)) {
+            user.as(ColCol).try_read_forever_then {
+                user_registered = user.?password;
+            }   
+        }
+ 
+        div {
+            "display" : "flex";
+            "min-height" : "100vh";
+                div {
+                    "flex" : "1";
+                    "display" : "flex";
+                    "flex-direction" : "column-reverse";
+                    "justify-content" : "center";
+                    "align-items" : "center";
+                    "position" : "relative"; 
+                        div {
+                            "id" : "login_body";
+                            "opacity" : "100";
+                            "display" : "flex";
+                            "justify-content" : "center";
+                            "align-items" : "center";
+                            "flex-direction" : "column";
+                            "width" : "100%";
+                            "max-width" : "700px";
+                            "height" : "auto";
+                            "min-height" : "230px";
+                            "padding" : "8px";
+                            "gap" : "12px";
+                            card_theme;
+                            "border-radius" : "12px";
+                            "box-shadow" : "0 4px 24px rgba(0,0,0,0.08)";
+                            "position" : "relative";
+                            "z-index" : "2";
+                  
+                            hoisted div login_buttons {
+                                "display" : "flex";
+                                "justify-content" : "center";
+                                "align-items" : "center";
+                                "flex-direction" : "column";
+                                "width" : "100%";
+                                "height" : "100%";
+
+                                text "Election Madness" {"font-size" : "min(60px, 8vw)"; "font-weight" : "600"; "margin" : "12px"; text_theme;}
+                                
+                                div {
+                                    "display" : "flex";
+                                    "width" : "100%";
+                                    "padding" : "10px";
+                                    "gap" : "12px";
+
+                                    stateless template div loginbtn(string label, string behaviour) {
+                                        button {
+                                            "border" : "none";
+                                            "border-radius" : "8px";
+                                            "width" : "50%";
+                                            "height" : "35px";
+                                            "background-color" : "rgb(60,100,200)";
+                                            text label {"margin" : "5px"; "color" : "white"; text_theme;}
+                                            "onclick" : behaviour;
+                                        }
+                                    }
+                                    
+                                    if(user_registered) {
+                                        loginbtn("Back",capture(
+                                        ){
+                                            emit_js("
+                                                window.location.href = '/';
+                                            ");
+                                        });
+                                        loginbtn("Logout",capture(
+                                            js_do("apply_theme(this,"+js_lit(skeleton_pulse.emit)+");")
+                                        ){
+                                            response.append("HTTP/1.1 200 OK\r\n");
+                                            response.append("Content-Type: text/html\r\n");
+                                            response.append("Set-Cookie: guestid=; path=/; SameSite=Lax; Max-Age=0\r\n");
+                                            user_registered = false;
+                                            login_buttons.reload;
+                                        });
+                                    } else {
+                                        div {
+                                            "width" : "100%";
+                                            "display" : "flex";
+                                            "flex-direction" : "column";
+                                            "align-items" : "center";
+                                            "gap" : "8px";
+                                            div {
+                                                "id" : "login_card";
+                                                "width" : "100%";
+                                                "display" : "flex";
+                                                "justify-content" : "center";
+                                                "align-items" : "center";
+                                                "flex-direction" : "column";
+                                                "gap" : "12px";
+                                                
+                
+                                                div {
+                                                    "display" : "flex";
+                                                    "flex-direction" : "column";
+                                                    "align-items" : "center";
+                                                    "width" : "100%";
+                                                    "gap" : "8px";
+                                                        text "Username" {
+                                                            "width" : "75%";
+                                                            "font-size" : "0.9rem";
+                                                            text_theme;
+                                                        }
+                                                        input {
+                                                            "width" : "75%";
+                                                            "id" : "username";
+                                                            "flex" : "1";
+                                                            "font-size" : "0.8rem";
+                                                            "font-weight" : "500";
+                                                            air_input_theme;
+                                                        }
+                                                }
+                                                div {
+                                                    "display" : "flex";
+                                                    "flex-direction" : "column";
+                                                    "align-items" : "center";
+                                                    "width" : "100%";
+                                                    "gap" : "8px";
+                                                        text "Password" {
+                                                            "width" : "75%";
+                                                            "font-size" : "0.9rem";
+                                                            text_theme;
+                                                        }
+                                                        input {
+                                                            "width" : "75%";
+                                                            "id" : "password";
+                                                            "type" : "password";
+                                                            "flex" : "1";
+                                                            "font-size" : "0.8rem";
+                                                            "font-weight" : "500";
+                                                            air_input_theme;
+                                                        }
+                                                        if(request_arg!="reg") {
+                                                            text "Login not working? Click here to check your class" {
+                                                                "color" : "dodgerblue";
+                                                                "text-decoration" : "underline";
+                                                                "font-size" : "0.6rem";
+                                                                "cursor" : "pointer";
+                                                                text_theme;
+                                                                "onclick" : "getel('class_tab_handle').click()";
+                                                            } 
+                                                        }
+                                                }
+                                                button {
+                                                    "id" : "login_btn";
+                                                    "width" : "75%";
+                                                    "border" : "none";
+                                                    "border-radius" : "4px";
+                                                    "background-color" : "dodgerblue";
+                                                    if(request_arg=="reg") {
+                                                        text "Register" {"margin" : "5px"; "font-size" : "0.8rem"; "color" : "ghostwhite"; text_theme;}
+                                                        "onclick" : capture(
+                                                            string given_username ; "clean_ats(getel('username').value)",
+                                                            string given_password ; "clean_ats(getel('password').value)",
+                                                            string req_arg ; js_lit(request_arg),
+                                                            js_do("apply_theme(this,"+js_lit(skeleton_pulse.emit)+");")
+                                                        ) {
+                                                            sync_user;
+                                                            Ptr sessions = class[0]["Sessions"];
+                                                            bool username_avaliable = true;
+                                                            string result = "";
+                                                            sessions.try_read_forever_then {
+                                                                if(sessions.has(given_username)) {
+                                                                    username_avaliable = false;
+                                                                    result = "Username not avaliable";
+                                                                }
+                                                            }
+                                                            if(username_avaliable) {
+                                                                sync_with_database;
+                                                                ColCol userlock = user;
+                                                                string hashed_password = secure_hash(given_password);
+                                                                sessions.try_lock_forever_then {
+                                                                    if(sessions.has(given_username)) {
+                                                                        result = "Username not avaliable";
+                                                                    } else {
+                                                                        userlock.try_lock_forever_then {
+                                                                            if(user.?password) {
+                                                                                result = "Already registered";
+                                                                            } else {
+                                                                                user.password = hashed_password;
+                                                                                sessions.put(given_username, user);
+                                                                                result = "Registered";
+                                                                                emit_js("
+                                                                                    window.location.href = '/';
+                                                                                ");
+                                                                                class.save;
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                            emit_js("
+                                                                const btn = getel('login_btn');
+                                                                btn.style.background = 'dodgerblue';
+                                                                btn.children[0].innerText='"+result+"';
+                                                                setTimeout(() => {
+                                                                    btn.children[0].innerText = 'Register';
+                                                                }, 600);
+                                                            "); 
+                                                        };
+                                                    } else {
+                                                        text "Login" {"margin" : "5px"; "font-size" : "0.8rem"; "color" : "ghostwhite"; text_theme;}
+                                                        "onclick" : capture(
+                                                            string given_username ; "clean_ats(getel('username').value)",
+                                                            string given_password ; "clean_ats(getel('password').value)",
+                                                            string req_arg ; js_lit(request_arg),
+                                                            js_do("apply_theme(this,"+js_lit(skeleton_pulse.emit)+");")
+                                                        ) {
+                                                            sync_user;
+                                                            Ptr sessions = class[0]["Sessions"];
+                                                            string result = "";
+                                                            sessions.try_read_forever_then {
+                                                                if(sessions.has(given_username)) {
+                                                                    user = sessions[given_username];
+                                                                    if(user.password==secure_hash(given_password)) {
+                                                                        response.append("HTTP/1.1 200 OK\r\n");
+                                                                        response.append("Content-Type: text/html\r\n");
+                                                                        response.append("Set-Cookie: guestid="+(user.label)+"; path=/; HttpOnly; Secure; SameSite=Lax\r\n");
+                                                                        emit_js("
+                                                                            window.location.href = '/';
+                                                                        ");
+                                                                    } else {
+                                                                        result = "Wrong password";
+                                                                    }
+                                                                } else {
+                                                                    result = "Username not found";
+                                                                }
+                                                            }
+                                                            if(result.length>0) {
+                                                                emit_js("
+                                                                    const btn = getel('login_btn');
+                                                                    btn.style.background = 'dodgerblue';
+                                                                    btn.children[0].innerText='"+result+"';
+                                                                    setTimeout(() => {
+                                                                        btn.children[0].innerText = 'Login';
+                                                                    }, 600);
+                                                                "); 
+                                                            }
+                                                        };
+                                                        
+                                                    }
+                                                } 
+                                                if(request_arg=="reg") {
+                                                    link "Already have an account?" {
+                                                        "color" : "dodgerblue";
+                                                        "text-decoration" : "underline";
+                                                        "font-size" : "0.6rem";
+                                                        text_theme;
+                                                        "href" : "/login";
+                                                    } 
+                                                } else {
+                                                    link "Register a new account for this class" {
+                                                        "id" : "to_register";
+                                                        "color" : "dodgerblue";
+                                                        "text-decoration" : "underline";
+                                                        "font-size" : "0.6rem";
+                                                        text_theme;
+                                                        "href" : "/login?reg";
+                                                    } 
+                                                }
+                                                link "Proceed as guest" {
+                                                    "color" : "darkgray";
+                                                    "text-decoration" : "underline";
+                                                    "font-size" : "0.6rem";
+                                                    text_theme;
+                                                    "href" : "/";
+                                                } 
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        div {
+                            "id" : "class_tab";
+                            "opacity" : "100%";
+                            "width" : "100%";
+                            "display" : "flex";
+                            "flex-direction" : "column";
+                            "align-items" : "center";
+                            "transform" : "translateY(100%)";
+                            "position" : "relative";
+                            "z-index" : "1";
+                            "transition" : "opacity 1s ease, transform 0.4s ease";
+
+                            div {
+                                "background-color" : "rgb(60,100,200)";
+                                "border-radius" : "12px 12px 0 0";
+                                "width" : "80%";
+                                "max-width" : "450px";
+                                "height" : "30px";
+                                "id" : "class_tab_handle";
+                                text "Class" {"text-align" : "center"; "font-size" : "0.9rem"; "margin" : "5px"; "color" : "white"; text_theme;}
+
+                                "onclick" : "
+                                    const body = getel('class_tab');
+                                    if(body.style.transform === 'translateY(100%)') {
+                                        body.style.transform = 'translateY(0px)';
+                                    } else {
+                                        body.style.transform = 'translateY(100%)';
+                                    }
+                                ";
+                            }
+                         
+                            div class_tab_body {
+                                "height" : "50px";
+                                card_theme;
+                                "width" : "80%";
+                                "max-width" : "450px";
+                                "display" : "flex";
+                                "flex-direction" : "row";
+                                "justify-content" : "center";
+                                "gap" : "8px";
+                                "padding" : "8px";
+                                button {
+                                    "flex" : "1";
+                                    "border" : "none";
+                                    "border-radius" : "8px";
+                                    "background-color" : "rgb(60,100,200)";
+                                    text "leave" {"margin" : "5px"; "color" : "white"; text_theme;}
+                                    "onclick" : capture(
+                                        js_do("apply_theme(this,"+js_lit(skeleton_pulse.emit)+");")
+                                    ){
+                                        response.append("HTTP/1.1 200 OK\r\n");
+                                        response.append("Content-Type: text/html\r\n");
+                                        response.append("Set-Cookie: classcode=; path=/; SameSite=Lax; Max-Age=0\r\n");
+                                        sync_class("GLOBAL");
+                                        sync_user_no_class;
+                                        user_registered = is_live(user);
+                                        classcode_cookie = "";
+                                        class_tab_body.reload;
+                                        login_buttons.reload;
+                                    };
+                                }
+                                input {
+                                    "flex" : "1";
+                                    "id" : "class_select_input";
+                                    "value" : (is_live(class)?classcode_cookie:"NOT FOUND");
+                                    "border" : "none";
+                                    "background-color" : "transparent";
+                                    "border-bottom" : "1px solid black";
+                                    "padding" : "0px 3px";
+                                    text_theme;
+                                    "oninput" : "if(this.value==="+js_lit(classcode_cookie)+"){getel('class_join_btn').style.backgroundColor = 'darkgray';}else{getel('class_join_btn').style.backgroundColor = 'rgb(60,100,200)';}";
+                                }
+                                button {
+                                    "id" : "class_join_btn";
+                                    "flex" : "1";
+                                    "border" : "none";
+                                    "border-radius" : "8px";
+                                    "background-color" : "darkgray";
+                                    text "join" {"margin" : "5px"; "color" : "white"; text_theme;}
+                                    "onclick" : capture(
+                                        string newclasscode ; "getel('class_select_input').value",
+                                        string oldclasscode ; js_lit(classcode_cookie),
+                                        js_do("apply_theme(this,"+js_lit(skeleton_pulse.emit)+");")
+                                    ){
+                                        sync_class(newclasscode);
+                                        if(is_live(class)) {
+                                            response.append("HTTP/1.1 200 OK\r\n");
+                                            response.append("Content-Type: text/html\r\n");
+                                            response.append("Set-Cookie: classcode="+newclasscode+"; path=/; SameSite=Lax\r\n");
+                                            sync_user_no_class;
+                                            user_registered = is_live(user);
+                                            classcode_cookie = newclasscode;
+                                            class_tab_body.reload;
+                                            login_buttons.reload;
+                                        } else {
+                                            class_tab_body.reload;
+                                        }
+                                    };
+                                }
+                            }
+                        }
+
+                }
+        }
+    }
+}
+
+route join_game {
+    standard_header;
+    div {
+        "display": "flex";
+        "align-items" : "center";
+        "justify-content": "center";
+        "flex-direction" : "column";
+        "min-height" : "100vh";
+        background_theme;
+        if(request_arg.length>0) {
+            string worldcode = request_arg;
+            sync_world(worldcode);
+            if(is_live(world)) {
+                response.append("HTTP/1.1 200 OK\r\n");
+                response.append("Content-Type: text/html\r\n");
+                response.append("Set-Cookie: worldcode="+worldcode+"; path=/; SameSite=Lax\r\n");
+                text "Joining "+worldcode {"font-size" : "2rem"; text_theme;}
+                script "window.location.href = '/game';";
+            } else {
+                text "World "+worldcode+" not found" {"font-size" : "2rem"; text_theme;}
+            }
+        } else {
+            input {
+                text_theme;
+                "id" : "joincode_input";
+                "placeholder" : "Input joincode";
+            }
+            button {
+                standard_button_theme;
+                text "Join";
+                "onclick" : "window.location.href = '/join_game?'+getel('joincode_input').value";
+            }
+        }
+    } 
+}
+
+route "" {
+    standard_header;
+    class = deadptr;
+    user = deadptr;
+    world = deadptr;
+    "min-height" : "100vh";
+    "background-color" : pebble_color_D1;
+    "display" : "flex"; 
+    "flex-direction" : "row"; 
+    "justify-content" : "center";
+    "align-items" : "center";
+    "gap" : "8px";
+
+    div {
+        "display" : "flex"; "flex-direction" : "row";
+        input {
+            text_theme;
+            "id" : "startgame_input";
+            "placeholder" : "World name";
+        }
+        button {
+            "height" : "10vh";
+            "background-color" : "gainsboro";
+            standard_button_theme;
+            text "Start Game";
+            "onclick" : capture(
+                string worldname ; "getel('startgame_input').value"
+            ){
+                sync_with_database;
+                ColCol database_worldpool = database["Worlds"];
+                Ptr database_worlds = database_worldpool["Lookup"];
+
+                bool name_is_taken = false;
+                database_worldpool.try_read_forever_then {
+                    database_worlds.try_read_forever_then {
+                        name_is_taken = database_worlds.has(worldname);
+                    }
+                }
+                if(!name_is_taken) {
+                    Ptr cache_worlds = cache["Worlds"]["Lookup"];
+                    string worldpath;
+                    database_worldpool.try_lock_forever_then {
+                        database_worlds.try_lock_forever_then {
+                            if(database_worlds.has(worldname)) {
+                                name_is_taken = true;
+                            } else {
+                                worldpath = database_worldpool.add(char);
+                                worldpath = project_path+"/worlds/"+worldname+".gsu";
+                                database_worlds.put(worldname,worldpath);
+                            }
+                        }
+                    }
+                    if(!name_is_taken) {
+                        ColColCol newworld = usubunits.add(worldpath);
+                            ColCol newworld_common = newworld.add("Common");
+                                newworld_common.add(Ptr,"Sessions");
+                                newworld_common.add(int,"CFDs");
+                        newworld.clear_all_locks;
+                        newworld.save;
+
+                        cache_worlds.try_lock_forever_then {
+                            cache_worlds[worldname] = newworld;
+                        }
+                        database.save;
+                    }
+                }
+                emit_js("window.location.href = '/join_game?'+"+js_lit(worldname));
+            }
+        }
+    }
+
+    button {
+        "height" : "10vh";
+        "background-color" : "gainsboro";
+        standard_button_theme;
+        text "Join Game";
+        "onclick" : "window.location.href = '/game'";
+    }
+    button {
+        "height" : "10vh";
+        "background-color" : "gainsboro";
+        standard_button_theme;
+        text "Make Deck";
+        "onclick" : "window.location.href = '/decks'";
+    }
+}
+
+inlined content_conforming_input {
+    messy_text_theme;
+    "border" : "none";
+    "background" : "none";
+    "field-sizing" : "content";
+    "min-width" : "1ch";
+    "max-width" : "100%";
+    "padding" : "2px";
+}
+
+##
+    global Ptr sigils = [
+        "Flight": TObject(
+            Kind: "Offense";
+            Power: "Weak";
+            Desc: "This creature attacks the opponent directly when it attacks.";
+        );
+        "Double Strike": TObject(
+            Kind: "Offense";
+            Power: "Powerful";
+            Desc: "This creature attacks the space opposing it an additional time.";
+        );
+    ];
+##
+
+void sigil_browser(Object card, Node reloadable_container) {
+    div {
+        "display" : "flex";
+        "flex-direction" : "column";
+        "gap" : "5px";
+        "padding" : "6px";
+        "background-color" : parchment_color;
+        
+        messy_text_theme;
+
+        button {
+            standard_button_theme;
+            "background-color" : parchment_color_D1;
+            text "x";
+            "onclick" : "this.parentElement.remove()";
+        }
+
+        sigils.cells((k,v)=>{
+            button {
+                standard_button_theme;
+                text k;
+                if(is_live(card)) {
+                    "onclick" : capture(
+                        string fdest ; js_lit(capture_ptr(card)),
+                        string fdata ; js_lit(capture_ptr(&v)),
+                        string proplabel ; js_lit(k),
+                        string freloadable ; js_lit(capture_ptr(reloadable_container))
+                    ){
+                        sync_with_database;
+                        Object card = retrive_ptr(fdest);
+                        TObject data = retrive_ptr(fdata);
+                        if(card.Sigils.has(proplabel)) {
+                            print(red(card.label," already has sigil "),proplabel);
+                        } else {
+                            card.Sigils.put(proplabel,data);
+                        }
+                        class.save;
+                        Ptr reloadable = retrive_ptr(freloadable);
+                        if(is_live(reloadable)) {
+                            emit_reload(ctx,reloadable);
+                        }
+                    }
+                }
+            }
+        });
+    }
+}
+
+void renderCard(Object card, Node reloadable_container, bool designing) {
+    div the_card {
+        "display" : "flex";
+        "flex-direction" : "column";
+        "gap" : "5px";
+        "padding" : "6px";
+        "aspect-ratio" : "2 / 3";
+        "box-sizing" : "border-box";
+        
+        "background-color" : parchment_color;
+        "background-image" : "repeating-linear-gradient(35deg, rgba(70,40,10,0.04) 0px, transparent 1px, transparent 3px), radial-gradient(ellipse at 30% 20%, #ddc69b, #c9b184 60%, #ad9265)";
+        "box-shadow" : "inset 0 0 18px rgba(70,40,10,0.35)";
+        "border" : "2px solid #80643e";
+        "border-radius" : "8px";
+        "color" : "#392b1c";
+        
+        messy_text_theme;
+
+        if(!card.?Sigils){card.Sigils = card.as(ColCol).add(TObject); card.as(Ptr).Sigils.retype(Collection);}
+        if(!card.?Atk) {card.Atk=0;}
+        if(!card.?Hp) {card.Hp=0;}
+        if(!card.?Points) {card.Points=0;}
+        if(!card.?CostType) {card.CostType="None";}
+
+        if(designing) {
+            int& points = card.Points;
+            points = 0;
+            int extra_sigil_cost = 0;
+            card.Sigils.cells((k,v)=>{
+                Object sigil = *v;
+                string power = sigil.Power;
+                if(power=="Weak") {points+=1+extra_sigil_cost;}
+                else if(power=="Moderate") {points+=2+extra_sigil_cost;}
+                else if(power=="Powerful") {points+=4+extra_sigil_cost;}
+                else if(power=="Legendary") {points+=7+extra_sigil_cost;}
+                if(power!="Detrimental") {extra_sigil_cost++;}
+            });
+            points+=card.Atk*2;
+            points+=card.Hp;
+        }
+
+        div the_header {
+            "display" : "flex";
+            "justify-content" : "space-between";
+            "align-items" : "center";
+
+            if(designing) {
+                input {
+                    content_conforming_input;
+                    "border-bottom" : "1px solid "+parchment_color_D1;
+                    "value" : card.label;
+                    "onclick" : "event.stopPropagation()";
+                    "onchange" : capture(
+                        string foldcard ; js_lit(capture_ptr(card)),
+                        string myval ; "this.value",
+                        string freloadable ; js_lit(capture_ptr(reloadable_container))
+                    ){
+                        sync_with_database;
+                        Ptr oldcard = retrive_ptr(foldcard);
+                        Ptr usercards = user.Cards;
+                        Ptr target = deadptr;
+                        usercards.do(nptr => {
+                            if(nptr==oldcard) {
+                                target = &nptr;                           
+                                break;
+                            }
+                        });
+                        if(is_live(target)) {
+                            target.celllabel(myval);
+                            (*target).label(myval);
+
+                            ColCol pool = target;
+                            Collection Ptr tochange; tochange.clear;
+                            pool.get("Registry").do(deckptr => {
+                                Object deck = deckptr;
+                                deck.Cards.cells((k,v) => {if(k!=v.label) {tochange.put(v.label,&v);}});
+                                deck.SideCards.cells((k,v) => {if(k!=v.label) {tochange.put(v.label,&v);}});
+                            });
+                            tochange.cells((k,v)=>{v.celllabel(k);});
+                        }
+                        class.save;
+                        Ptr reloadable = retrive_ptr(freloadable);
+                        if(is_live(reloadable)) {
+                            emit_reload(ctx,reloadable);
+                        }
+                    }
+                }
+            } else {
+                text card.label;
+            }
+            text to_string(card.Points," pts");
+        }
+
+        div the_image {
+            "width" : "100%";
+            "aspect-ratio" : "3 / 1";
+            "border-radius" : "4px";
+            "overflow" : "hidden";
+            "background-color" : parchment_color_L1;
+
+            "display" : "flex";
+            "align-items" : "center";
+            "justify-content" : "center";
+            div {
+                "width" : "50%";
+                "aspect-ratio" : "1 / 1";
+                "border-radius" : "50%";
+                "background-color" : color_of_string(card.label);
+            }
+        }
+
+        void editable_field(Ptr& v, string font_size) {
+            input {
+                "font-size" : font_size;
+                content_conforming_input;
+                "value" : to_string(*v);
+                "onclick" : "event.stopPropagation()";
+                "onchange" : capture(
+                    string fdest ; js_lit(capture_ptr(v)),
+                    string myval ; "this.value",
+                    string freloadable ; js_lit(capture_ptr(reloadable_container))
+                ){
+                    sync_with_database;
+                    Ptr dest = retrive_ptr(fdest);
+                    cast_to(#duck,*dest) = from_string(myval);
+                    class.save;
+                    Ptr reloadable = retrive_ptr(freloadable);
+                    if(is_live(reloadable)) {
+                        emit_reload(ctx,reloadable);
+                    }
+                }
+            }
+        }
+
+        div the_info {
+            "display" : "flex";
+            "justify-content" : "space-between";
+            "flex-shrink" : "0";
+            "overflow-x" : "scroll";
+
+            if(!card.?Tribe){card.Tribe="Beast";}
+            if(designing) {
+                input {
+                    content_conforming_input;
+                    "value" : card.Tribe;
+                    "onclick" : "event.stopPropagation()";
+                    "onchange" : capture(
+                        string fdest ; js_lit(capture_ptr(card.Tribe)),
+                        string myval ; "this.value",
+                        string freloadable ; js_lit(capture_ptr(reloadable_container))
+                    ){
+                        sync_with_database;
+                        Ptr dest = retrive_ptr(fdest);
+                        cast_to(#string,dest) = myval;
+                        class.save;
+                        Ptr reloadable = retrive_ptr(freloadable);
+                        if(is_live(reloadable)) {
+                            emit_reload(ctx,reloadable);
+                        }
+                    }
+                }
+            } else {
+                text card.Tribe;
+            }
+
+            div {
+                "display" : "flex";
+                "flex-direction" : "row";
+                "justify-content" : "flex-end";
+                "align-items" : "center";
+                "gap" : "3px";
+
+                int calculate_cost(int points, string costtype) {
+                    if(points<=2) {return 0;}
+                    if(costtype=="None") {return -1;}
+
+                    int cost = 0;
+                    int budget = 2;
+
+                    while(budget<points) {
+                        cost++;
+                        if(costtype=="Blood") {
+                            if(cost==1) {budget=6;}
+                            else if(cost==2) {budget=10;}
+                            else if(cost==3) {budget=15;}
+                            else if(cost==4) {budget=21;}
+                            else if(cost==5) {budget=32;}
+                            else {budget+=5;}
+                        }
+                        else if(costtype=="Bones") {
+                            if(cost<=4) {budget++;}
+                            else if(cost%2==0) {budget+=2;}
+                            else {budget++;}
+                        }
+                        else if(costtype=="Devotion") {
+                            if(cost==1) {budget=5;}
+                            else if(cost==2) {budget=10;}
+                            else if(cost==3) {budget=17;}
+                            else if(cost==4) {budget=25;}
+                            else if(cost==5) {budget=36;}
+                            else {budget+=6;}
+                        }
+                        else if(costtype=="Gold") {
+                            budget+=3;
+                        }
+                        else {return -1;}
+                    }
+                    return cost;
+                }
+
+                int rrr = calculate_cost(card.Points,card.CostType);
+                for(int i=0;i<rrr;i++) {
+                    div {
+                        if(card.CostType=="None"){"background-color" : "transparent"; "border" : "1px solid gray";}
+                        else if(card.CostType=="Blood"){"background-color" : "maroon";}
+                        else if(card.CostType=="Bones"){"background-color" : "ivory";}
+                        else if(card.CostType=="Devotion"){"background-color" : "black";}
+                        else if(card.CostType=="Gold"){"background-color" : "yellow";}
+                        "border-radius" : "50%";
+                        "width" : "14px";
+                        "aspect-ratio" : "1 / 1";
+                        "flex-shrink" : "0";
+                    }
+                }
+            }
+            if(designing) {
+                select {
+                    "field-sizing" : "fixed";
+                    "width" : "20px";
+                    "min-width" : "20px";
+                    "color" : "transparent";
+                    "padding" : "0";
+                    "border" : "1px solid black";
+                    "border-radius" : "0 0 0 14px";
+                    "cursor" : "pointer";
+
+                    "onclick" : "event.stopPropagation()";
+                    content_conforming_input;
+                    Collection cost_types = ["None","Blood","Bones","Devotion","Gold"];
+                    for(int i=0;i<cost_types.length;i++) {
+                        string resource = cost_types[i];
+                        option resource {
+                            "value" : resource;
+                            if(card.CostType==resource) {
+                                "selected" : "selected";
+                            }
+                        }
+                    }
+                    "onchange" : capture(
+                        string fcard ; js_lit(capture_ptr(card)),
+                        string myval ; "this.value",
+                        string freloadable ; js_lit(capture_ptr(reloadable_container))
+                    ){
+                        sync_with_database;
+                        Object ncard = retrive_ptr(fcard);
+                        ncard.CostType = myval;
+                        class.save;
+                        Ptr reloadable = retrive_ptr(freloadable);
+                        if(is_live(reloadable)) {
+                            emit_reload(ctx,reloadable);
+                        }
+                    }
+                }
+            }
+        }
+
+        div the_body {
+            "display" : "flex";
+            "flex-direction" : "row";
+            "flex" : "1";
+            "min-height" : "0";
+            "gap" : "3px";
+            div {
+                "flex" : "1";
+                "display" : "flex";
+                "flex-direction" : "column";
+                "justify-content" : "flex-end";
+                "align-items" : "center";
+                editable_field(&card.Atk,"1.0rem");
+            }
+            div the_sigils {
+                "display" : "flex";
+                "flex-direction" : "column";
+                "flex" : "3";
+                "min-width" : "0";
+                "min-height" : "0";
+                "overflow-y" : "auto";
+                "gap" : "3px";
+                "border" : "1px solid "+parchment_color_D1;
+                "border-radius" : "14px";
+                "padding" : "3px";
+
+                card.Sigils.cells((k,v)=>{
+                    Object sigil = *v;
+                    div {
+                        "display" : "flex"; "flex-direction" : "row";      
+                        div {
+                            "display" : "none";
+                            "position" : "fixed";
+                            "z-index" : "1000";
+                            "width" : "200px";
+                            "padding" : "8px";
+                            "background-color" : "#392b1c";
+                            "color" : parchment_color_L1;
+                            "border" : "1px solid #80643e";
+                            "border-radius" : "5px";
+                            "box-shadow" : "0 3px 8px rgba(0,0,0,0.3)";
+                            "font-size" : "0.75rem";
+                            "pointer-events" : "none";
+                            text sigil.Desc;
+                        }              
+                        if(designing) {
+                            button {
+                                standard_button_theme;
+                                "background-color" : parchment_color_D1;
+                                text "-";
+                                "onclick" : capture(
+                                    js_do("event.stopPropagation();"),
+                                    string fdest ; js_lit(capture_ptr(&card.Sigils.get(k))),
+                                    string myval ; "this.value",
+                                    string freloadable ; js_lit(capture_ptr(reloadable_container))
+                                ){
+                                    sync_with_database;
+                                    Object dest = retrive_ptr(fdest);
+                                    dest.remove;
+                                    class.save;
+                                    Ptr reloadable = retrive_ptr(freloadable);
+                                    if(is_live(reloadable)) {
+                                        emit_reload(ctx,reloadable);
+                                    }
+                                }
+                            }
+                        }
+                        text k {
+                            "onmouseenter" : "
+                                const tip = this.parentElement.children[0];
+                                const rect = this.getBoundingClientRect();
+                                tip.style.display = 'block';
+                                tip.style.left = rect.left + 'px';
+                                tip.style.top = (rect.top - tip.offsetHeight - 5) + 'px';
+                            ";
+                            "onmouseleave" : "this.parentElement.children[0].style.display = 'none'";
+                        }
+                    }
+                });
+
+                if(designing) {
+                    button {
+                        standard_button_theme;
+                        "background-color" : parchment_color_D1;
+                        text "+";
+                        "onclick" : capture(
+                            js_do("event.stopPropagation();"),
+                            string fdest ; js_lit(capture_ptr(card)),
+                            string myval ; "this.value",
+                            string freloadable ; js_lit(capture_ptr(reloadable_container))
+                        ){
+                            Ptr reloadable = retrive_ptr(freloadable);
+                            if(is_live(reloadable)) {
+                                emit_block {
+                                    sigil_browser(retrive_ptr(fdest),retrive_ptr(freloadable));
+                                }
+                                string emitted_return = recover_emitted;
+                                ctx_source = "";
+                                emit_reload(ctx,reloadable);
+                                ctx_source+=emitted_return;
+                            }
+                        }
+                    }
+                }
+            }
+            div {
+                "flex" : "1";
+                "display" : "flex";
+                "flex-direction" : "column";
+                "justify-content" : "center";
+                "align-items" : "center";
+                editable_field(&card.Hp,"1.0rem");
+            }
+        }
+    }
+}
+
+route "decks" {
+
+    stateless template div card_browser_temp(Ptr passed_thing, int mode, Node reload_on_change){
+        static Object selected_deck = passed_thing;
+        div card_browser {
+            sync_with_database;
+            "margin" : "8px";
+            "flex" : "1";
+            "min-width" : "0";
+            div {
+                "display" : "flex"; "flex-direction" : "row";
+                "gap" : "4px";
+                button {
+                    standard_button_theme;
+                    text "-";
+                        "onclick" : capture(){
+                        sync_with_database;
+                        setsidx(user.Cards,max(0,getsidx(user.Cards)-4));
+                        card_browser.reload;
+                    };
+                }
+                button {
+                    standard_button_theme;
+                    text "+";
+                    "onclick" : capture(){
+                        sync_with_database;
+                        setsidx(user.Cards,min(user.Cards.length,getsidx(user.Cards)+4));
+                        card_browser.reload;
+                    };
+                }
+            }
+            div {
+                "display" : "grid";
+                "grid-template-columns" : "repeat(auto-fill, minmax(230px, 1fr))";
+                "gap" : "8px";
+                Ptr cards = user.Cards;
+                int len = min(cards.length,getsidx(cards)+4);
+                for(int p=getsidx(cards);p<len;p++) {
+                    setsidx(cards,p);
+                    div {
+                        Object card = *cards;
+                        renderCard(card,reload_on_change,true);
+
+                        if(mode==0) {
+                            "onclick" : capture(
+                                string fcard ; js_lit(capture_ptr(cards)),
+                                string fselected_deck ; js_lit(capture_ptr(selected_deck)),
+                                string freload_node  ; js_lit(capture_ptr(reload_on_change))
+                            ){
+                                sync_with_database;
+                                selected_deck = retrive_ptr(fselected_deck);
+                                Ptr ncards = retrive_ptr(fcard);
+                                Object ncard = *ncards;
+                                selected_deck.Cards.put(ncards.celllabel,ncard);
+                                class.save;
+                                emit_reload(ctx,retrive_ptr(freload_node));
+                            };
+                            "oncontextmenu" : capture(
+                                js_do("event.preventDefault()"),
+                                string fcard ; js_lit(capture_ptr(cards)),
+                                string fselected_deck ; js_lit(capture_ptr(selected_deck)),
+                                string freload_node  ; js_lit(capture_ptr(reload_on_change))
+                            ){
+                                sync_with_database;
+                                selected_deck = retrive_ptr(fselected_deck);
+                                Ptr ncards = retrive_ptr(fcard);
+                                Object ncard = *ncards;
+                                selected_deck.SideCards.put(ncards.celllabel,ncard);
+                                class.save;
+                                emit_reload(ctx,retrive_ptr(freload_node));
+                            };
+                        } else if(mode==1) {
+                            "onclick" : capture(
+                                string fcard ; js_lit(capture_ptr(cards)),
+                                string fpassed_thing ; js_lit(capture_ptr(passed_thing)),
+                                string freload_node  ; js_lit(capture_ptr(reload_on_change))
+                            ){
+                                sync_with_database;
+                                Ptr assign_dest = retrive_ptr(fpassed_thing);
+                                Ptr ncards = retrive_ptr(fcard);
+                                Object ncard = *ncards;
+                                *assign_dest = ncard;
+                                class.save;
+                                emit_reload(ctx,retrive_ptr(freload_node));
+                            };
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    route "cardmaker" {
+        standard_header;
+        class = deadptr;
+        user = deadptr;
+        world = deadptr;
+        "min-height" : "100vh";
+        "background-color" : pebble_color_D1;
+        "display" : "flex"; 
+        "flex-direction" : "column"; 
+
+        sync_with_database;
+
+        if(!user.?Decks) {
+            user.Decks = class.add(user.label+"Deck").add("Registry",Object);
+            user.Cards = user.Decks.as(ColCol).add("Cards",TObject);
+        }
+
+        static Object card = deadptr;
+        div cardmaker_panel {
+            "height" : "100%";
+            "width" : "100%";
+            "min-height" : "100vh";
+            "display" : "flex"; 
+            "flex-direction" : "column"; 
+            div card_editor {
+                button {
+                    standard_button_theme;
+                    text "Back";
+                    "onclick" : "window.location.href = '/decks'";
+                }
+                input {
+                    "id" : "card_input";
+                    text_theme;
+                    "placeholder" : "Add card";
+                }
+                button {
+                    standard_button_theme;
+                    text "Add";
+                    "onclick" : capture(
+                        string cardstr ; "getel('card_input').value"
+                    ){
+                        sync_with_database;
+                        split_str(cardstr,"|").do(icardptr => {
+                            string icardstr = icardptr;
+                            TObject newcard;
+                            string cardname = "NewCard";
+                            split_str(icardstr,";").do(sptr => {
+                                string sstr = sptr;
+                                Ptr props = split_str(sstr,":");
+                                if(props[0]=="Name") {
+                                    cardname = props[1];
+                                } else {
+                                    newcard[props[0]] = from_string(props[1]);
+                                }
+                            });
+                            if(!user.Cards.has(cardname)){
+                                user.Cards.put(cardname,newcard);
+                                user.Cards.get(cardname).label(cardname);
+                                print("Added: ",newcard);
+                            } else {
+                                print(red("Cardname ",cardname," already used!"));
+                            }
+                        });
+                        class.save;
+                        edit_panel.reload;
+                    }
+                }
+            }
+
+            div edit_panel {
+                "display" : "flex"; "flex-direction" : "row"; 
+                div edit_bar {
+                    "display" : "flex"; "flex-direction" : "column"; 
+                    "height" : "100%";
+                    "margin" : "8px";
+                    "border-radius" : "8px";
+                    "background-color" : pebble_color;
+                    "width" : "20%";
+                    if(is_live(card)) {
+                        text card.label {"text-align" : "center"; "color" : "gainsboro"; "font-size" : "1.2rem"; text_theme;}
+                        div {
+                            "display" : "flex"; "flex-direction" : "row";
+                            input {
+                                "width" : "40%";
+                                "id" : "newprop_input";
+                                text_theme;
+                            }
+                            button {
+                                standard_button_theme;
+                                text "AddProp";
+                                "onclick" : capture(
+                                    string fcardptr ; js_lit(capture_ptr(card)),
+                                    string newprop ; "getel('newprop_input').value"
+                                ){
+                                    sync_with_database;
+                                    card = retrive_ptr(fcardptr);
+                                    Ptr props = split_str(newprop,":");
+                                    card[props[0]] = from_string(props[1]);
+                                    class.save;
+                                    edit_panel.reload;
+                                }
+                            }  
+                        }
+                    } else {
+                        text "Select a card" {"text-align" : "center"; "color" : "gainsboro"; "font-size" : "1.2rem"; text_theme;}
+                    }
+                }
+                card_browser_temp(&card,1,~&cardmaker_panel);
+            }
+        }
+    }
+    standard_header;
+    class = deadptr;
+    user = deadptr;
+    world = deadptr;
+    "min-height" : "100vh";
+    "background-color" : pebble_color_D1;
+    "display" : "flex"; 
+    "flex-direction" : "row"; 
+
+    sync_with_database;
+
+    if(!user.?Decks) {
+        user.Decks = class.add(user.label+"Deck").add("Registry",Object);
+        user.Cards = user.Decks.as(ColCol).add("Cards",TObject);
+    }
+ 
+    static Object selected_deck = deadptr;
+    div page_root {
+        "display" : "flex"; "flex-direction" : "row";
+        "width" : "100%";
+        if(!is_live(selected_deck)) {
+            button {
+                "height" : "10vh";
+                "background-color" : "gainsboro";
+                standard_button_theme;
+                text "Make Card";
+                "onclick" : "window.location.href = '/decks/cardmaker'";
+            }
+            button {
+                standard_button_theme;
+                text "new deck";
+                "height" : "50px";
+                "background-color" : "forestgreen";
+                "onclick" : capture(){
+                    sync_with_database;
+                    ColCol deckpool = user.Decks.as(ColCol);
+                    selected_deck = deckpool.TObject(MadeOn:unit_date).register("NewDeck");
+                    selected_deck.Cards = deckpool.add(Object); selected_deck.as(Ptr).Cards.retype(Collection);
+                    selected_deck.SideCards = deckpool.add(Object); selected_deck.as(Ptr).SideCards.retype(Collection);
+                    user.Decks.put(selected_deck.label,selected_deck);
+                    class.save;
+                    page_root.reload;
+                }
+            }
+            if(user.?Decks) {
+                user.Decks.cells((k,v)=>{
+                    button {
+                        standard_button_theme;
+                        text k;
+                        "height" : "50px";
+                        Object metadata = v;
+                        text metadata.MadeOn {"font-style" : "italic"; "font-weight" : "600"; "font-size" : "0.45rem";}
+                        "onclick" : capture(
+                            string fdeckptr ; js_lit(capture_ptr(v))
+                        ){
+                            selected_deck = retrive_ptr(fdeckptr);
+                            page_root.reload;
+                        }
+                    }
+                });
+            }
+        } else {
+            div card_bar {
+                "display" : "flex"; "flex-direction" : "column"; 
+                "width" : "20%";
+                "height" : "100%";
+                "margin" : "8px";
+                "border-radius" : "8px";
+                "background-color" : pebble_color;
+                Collection int cardcount; cardcount.clear;
+                selected_deck.Cards.cells((k,v) => {
+                    cardcount[k]++;
+                });
+                div {
+                    "width" : "100%";
+                    text to_string("Main Deck [",selected_deck.Cards.length,"]") {"text-align" : "center"; "color" : "gainsboro"; "font-size" : "1.2rem"; text_theme;}
+                    "border-radius" : "0 0 10px 0";
+                    "border-bottom" : "1px solid "+pebble_color_L1;
+                }
+                cardcount.cells((k,v) => {
+                    div {
+                        "display" : "flex"; "flex-direction" : "row";
+                        "gap" : "4px";
+                        "color" : "gainsboro";
+                        "font-size" : "0.9rem";
+                        text_theme;
+                        button {
+                            standard_button_theme;
+                            text "-";
+                            "background-color" : "gainsboro";
+                            "onclick" : capture(
+                                string fselected_deck ; js_lit(capture_ptr(selected_deck)),
+                                string key_to_remove ; js_lit(k)
+                            ){
+                                selected_deck = retrive_ptr(fselected_deck);
+                                Ptr deck_cards = selected_deck.Cards;
+                                deck_cards.take(getsidx(&deck_cards.get(key_to_remove)));
+                                card_bar.reload;
+                            }
+                        }
+                        text k;
+                        text "x";
+                        text to_string(v);
+                    }
+                });
+
+                cardcount.clear;
+                selected_deck.SideCards.cells((k,v) => {
+                    cardcount[k]++;
+                });
+
+                div {
+                    text to_string("Side Deck [",selected_deck.SideCards.length,"]") {"text-align" : "center"; "color" : "gainsboro"; "font-size" : "1.2rem"; text_theme;}
+                    "border-bottom" : "1px solid "+pebble_color_L1;
+                }
+
+                cardcount.cells((k,v) => {
+                    div {
+                        "display" : "flex"; "flex-direction" : "row";
+                        "gap" : "4px";
+                        "color" : "gainsboro";
+                        "font-size" : "0.9rem";
+                        text_theme;
+                        button {
+                            standard_button_theme;
+                            text "-";
+                            "background-color" : "gainsboro";
+                            "onclick" : capture(
+                                string fselected_deck ; js_lit(capture_ptr(selected_deck)),
+                                string key_to_remove ; js_lit(k)
+                            ){
+                                selected_deck = retrive_ptr(fselected_deck);
+                                Ptr deck_cards = selected_deck.SideCards;
+                                deck_cards.take(getsidx(&deck_cards.get(key_to_remove)));
+                                card_bar.reload;
+                            }
+                        }
+                        text k;
+                        text "x";
+                        text to_string(v);
+                    }
+                });
+            }
+
+            card_browser_temp(selected_deck,0,~&page_root);
+
+        }
+    }
+}
+
+route "game" {
+    standard_header;
+    world = deadptr;
+    class = deadptr;
+    user = deadptr;
+    "min-height" : "100vh";
+
+    div page_root {
+        "width" : "100%";
+        "height" : "100%";
+        "background-color" : pebble_color_D1;
+        "display" : "flex"; 
+        "flex-direction" : "row";                    
+        if(is_live(world)) {
+            print(green("User "),user.label," has entered world");
+            Object placing_card = deadptr;
+            Ptr cfds = world[0]["CFDs"];
+            string basic_behaviour = capture(
+                string js_part ; "[ANY]"
+            ){
+                js_part = unescape_html(js_part);            
+                cfds.do(v => {
+                    if(v!=cfd) {
+                        print(v," to ",js_part);
+                        websocket_write(v,js_part);
+                    }
+                });
+            }
+            
+            script "
+                const basicBehaviour = "+js_lit(basic_behaviour)+";
+                function broadcast(js_part) {
+                    if(
+                        !window.ws ||
+                        window.ws.readyState !== WebSocket.OPEN
+                    ) {
+                        return;
+                    }
+                    eval(fill_capture(
+                        basicBehaviour,
+                        JSON.stringify(js_part)
+                    ));
+                }
+            ";
+
+            ws_disconnect_function = [](){
+                print("Unit ",unit_uid," left world ",capture_ptr(world)," with cfd ",cfd);
+                print(green("User "),user.label," has left world");
+                world = deadptr;
+                cfds.try_lock_forever_then {
+                    for(int i=0;i<cfds.length;i++) {
+                        if(cfds[i]==cfd) {
+                            cfds.take(i);
+                            break;
+                        }
+                    }
+                }
+            };
+
+            div the_world {
+                "width" : "100%";
+                "height" : "100%";
+                "background-color" : pebble_color_D1;
+                "display" : "flex"; 
+                "flex-direction" : "row";  
+                if(world.has(to_string(user.label,"Deck"))) {
+                    ColCol mydeckpool = world.get(to_string(user.label,"Deck"));
+                    Object mydeck = mydeckpool[0];
+                    Ptr myhand = mydeckpool[1];
+                    div the_board {
+                        "display" : "flex";
+                        "flex-direction" : "column";
+                        "flex" : "1";
+                        "min-width" : "0";
+
+                        string board_reload_behaviour = capture(){
+                            the_board.reload;
+                        }
+
+                        div topbar {
+                            "height" : "5%"; "width" : "100%";
+                            "background-color" : pebble_color_L2;
+                            "margin" : "8px";
+                            "padding" : "4px";
+                            "gap" : "5px";
+                            "border-radius" : "8px";
+                            "display" : "flex"; "flex-direction" : "row";
+                            div {
+                                "display" : "flex";
+                                "flex-direction" : "row";
+                                "gap" : "3px";
+                                if(!world.Common.?Numbers) {
+                                    world.Common.add("Numbers",int);
+                                    world.Common.Numbers.put("Health",0);
+                                }
+                                button {
+                                    standard_button_theme;
+                                    text "+";
+                                    "onclick" : capture(){
+                                        int& health = world.Common.Numbers.Health;
+                                        health++;
+                                        the_board.reload;
+                                        emit_js("broadcast(\"RUN "+board_reload_behaviour+"\")");
+                                    }
+                                }
+                                text to_string(world.Common.Numbers.Health) {"color" : "white"; text_theme;}
+                                button {
+                                    standard_button_theme;
+                                    text "-";
+                                    "onclick" : capture(){
+                                        int& health = world.Common.Numbers.Health;
+                                        health--;
+                                        the_board.reload;
+                                        emit_js("broadcast(\"RUN "+board_reload_behaviour+"\")");
+                                    }
+                                }
+                            }
+                        }
+
+                        for(int side=0;side<2;side++){
+                            ColCol myside;
+                            if(side==0) {if(!world.?TopSide){
+                                myside = world.add("TopSide");
+                                Ptr front = myside.add("Front",Ptr);
+                                Ptr back = myside.add("Back",Ptr);
+                                for(int i=0;i<4;i++){front.push(deadptr); back.push(deadptr);}
+                            } myside = world.TopSide;}
+                            if(side==1) {if(!world.?BottomSide){
+                                myside = world.add("BottomSide");
+                                Ptr front = myside.add("Front",Ptr);
+                                Ptr back = myside.add("Back",Ptr);
+                                for(int i=0;i<4;i++){front.push(deadptr); back.push(deadptr);}
+                            } myside = world.BottomSide;}
+
+                            div {
+                                "display" : "flex";
+                                "flex-direction" : "column";
+                                "justify-content" : "center";
+                                "align-items" : "center";
+                                "flex" : "2 1 0px";
+                                "min-height" : "0";
+                                "width" : "100%";
+                                "gap" : "5px";
+                                for(int onrow=0;onrow<2;onrow++) {
+                                    div {
+                                        "flex" : "1";
+                                        "min-height" : "0";
+                                        "width" : "100%";
+                                        "display" : "flex";
+                                        "flex-direction" : "row";
+                                        "justify-content" : "center";
+                                        if(onrow==1) {
+                                            "align-items" : "start";
+                                        } else {
+                                            "align-items" : "end";
+                                        }
+                                        "gap" : "5px";
+                                        for(int slot=0;slot<4;slot++) {
+                                            static Ptr myptr = myside[onrow];
+                                            setsidx(myptr,slot);
+                                            div {
+                                                "background-color" : pebble_color_L1;
+                                                "width" : "auto";
+                                                if(side==1&&onrow==1) {
+                                                    "height" : "60%";
+                                                    "aspect-ratio" : "2 / 3";
+                                                } else {
+                                                    "height" : "90%";
+                                                    "aspect-ratio" : "2 / 3";
+                                                }
+                                                "flex-shrink" : "0";
+                                                "box-sizing" : "border-box";
+                                                "border-radius" : "8px";  
+                                                "overflow-x" : "scroll";
+                                                "overflow-y" : "scroll";
+                                                "id" : capture_ptr(myptr);
+                                                if(is_live(*myptr)) {
+                                                    Object card = *myptr;
+                                                    renderCard(card,~&the_board,false);
+                                                    div {
+                                                        "display" : "flex";
+                                                        "flex-direction" : "row";
+                                                        "gap" : "2px";
+                                                        button {
+                                                            standard_button_theme;
+                                                            "background-color" : "maroon";
+                                                            text "X";
+                                                            "onclick" : capture(
+                                                                js_do("event.stopPropagation()"),
+                                                                string myplace ; js_lit(capture_ptr(myptr))
+                                                            ){
+                                                                myptr = retrive_ptr(myplace);
+                                                                *myptr = deadptr;
+                                                                the_board.reload;
+                                                                emit_js("broadcast(\"RUN "+board_reload_behaviour+"\")");
+                                                            };
+                                                        }
+                                                        button {
+                                                            standard_button_theme;
+                                                            "background-color" : "forestgreen";
+                                                            text "H";
+                                                            "onclick" : capture(
+                                                                js_do("event.stopPropagation()"),
+                                                                string myplace ; js_lit(capture_ptr(myptr))
+                                                            ){
+                                                                myptr = retrive_ptr(myplace);
+                                                                Object card_ref = *myptr;
+                                                                myhand.push(card_ref);
+                                                                *myptr = deadptr;
+                                                                the_board.reload;
+                                                                emit_js("broadcast(\"RUN "+board_reload_behaviour+"\")");
+                                                            };
+                                                        }
+                                                    }
+                                                }
+                                                "onclick" : capture(
+                                                    string myplace ; js_lit(capture_ptr(myptr))
+                                                ){
+                                                    if(is_live(placing_card)) {
+                                                        myptr = retrive_ptr(myplace);
+                                                        *myptr = placing_card;
+                                                        placing_card = deadptr;
+                                                        the_board.reload;
+                                                        emit_js("broadcast(\"RUN "+board_reload_behaviour+"\")");
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        div hand_panel {
+                            "display" : "flex";
+                            "flex-direction" : "row";
+                            "justify-content" : "center";
+                            "align-items" : "end";
+                            "gap" : "5px";
+
+                            "flex" : "1 1 0px";
+                            "min-height" : "0";
+                            "width" : "100%";
+                            "overflow-x" : "auto";
+                            "overflow-y" : "hidden";
+
+                            div {
+                                "display" : "flex";
+                                "flex-direction" : "column";
+                                "justify-content" : "center";
+                                "align-items" : "center";
+                                "gap" : "5px";
+                                button {
+                                    standard_button_theme;
+                                    "background-color" : "forestgreen";
+                                    text "MAIN";
+                                    "onclick" : capture(){
+                                        Ptr deck = mydeck.Cards;
+                                        if(deck.length>0) {
+                                            myhand.push(deck.take(randi(0,deck.length-1)));
+                                            hand_panel.reload;
+                                        } else {print(red("EMPTY DECK"));}
+                                    }
+                                }
+                                button {
+                                    standard_button_theme;
+                                    "background-color" : "gainsboro";
+                                    text "SIDE";
+                                    "onclick" : capture(){
+                                        Ptr deck = mydeck.SideCards;
+                                        if(deck.length>0) {
+                                            myhand.push(deck.take(randi(0,deck.length-1)));
+                                            hand_panel.reload;
+                                        } else {print(red("EMPTY SIDEDECK"));}
+                                    }
+                                }
+                            }
+
+                            myhand.do(cardptr => {
+                                Object card = cardptr;
+                                div {
+                                    "background-color" : pebble_color_L1;
+                                    "flex" : "1";
+                                    "height" : "60%"; "width" : "10%";
+                                    "max-width" : "150px";
+                                    "border-radius" : "8px";
+                                    "overflow-y" : "scroll";
+                                    "overflow-x" : "scroll";
+                                    renderCard(card,~&hand_panel,false);
+                                    button {
+                                        standard_button_theme;
+                                        "background-color" : "gainsboro";
+                                        text "D";
+                                        "onclick" : capture(
+                                            js_do("event.stopPropagation()"),
+                                            string fcardptr ; js_lit(capture_ptr(cardptr))
+                                        ){
+                                            Object icard = retrive_ptr(fcardptr);
+                                            Ptr shuf = mydeck.Cards;
+                                            shuf.push(icard);
+                                            for(int i=shuf.length-1;i>0;i--) {
+                                                shuf.swap(i,randi(0,i));
+                                            }
+                                            myhand.erase_if(ncard => {ncard==cast_to(#ptr,icard)});
+                                            hand_panel.reload;
+                                        };
+                                    }
+                                    button {
+                                        standard_button_theme;
+                                        "background-color" : "gainsboro";
+                                        text "SD";
+                                        "onclick" : capture(
+                                            js_do("event.stopPropagation()"),
+                                            string fcardptr ; js_lit(capture_ptr(cardptr))
+                                        ){
+                                            Object icard = retrive_ptr(fcardptr);
+                                            Ptr shuf = mydeck.SideCards;
+                                            shuf.push(icard);
+                                            for(int i=shuf.length-1;i>0;i--) {
+                                                shuf.swap(i,randi(0,i));
+                                            }
+                                            myhand.erase_if(ncard => {ncard==cast_to(#ptr,icard)});
+                                            hand_panel.reload;
+                                        };
+                                    }
+                                    "onclick" : capture(
+                                        string fcardptr ; js_lit(capture_ptr(cardptr))
+                                    ){
+                                        Object icard = retrive_ptr(fcardptr);
+                                        myhand.erase_if(ncard => {ncard==cast_to(#ptr,icard)});
+                                        placing_card = icard;
+                                    }
+                                }
+                            });
+                        }
+                    }
+
+                    div resource_sidebar {
+                        "flex" : "0 0 100px";
+                        "display" : "flex";
+                        "flex-direction" : "column";
+                        "justify-content" : "center";
+                        "align-items" : "center";
+                        "gap" : "8px";
+                        "margin" : "8px";
+                        "padding" : "4px";
+
+                        div {
+                            card_theme;
+                            "padding" : "8px";
+                            text "Blood: 0" {text_one_theme;}
+                        }
+
+                        div {
+                            card_theme;
+                            "padding" : "8px";
+                            text "Bones: 0" {text_one_theme;}
+                        }
+                    }
+                } else {
+                    if(user.?Decks) {
+                        user.Decks.cells((k,v)=>{
+                            button {
+                                standard_button_theme;
+                                text k;
+                                "height" : "50px";
+                                Object metadata = v;
+                                text metadata.MadeOn {"font-style" : "italic"; "font-weight" : "600"; "font-size" : "0.45rem";}
+                                "onclick" : capture(
+                                    string fdeckptr ; js_lit(capture_ptr(v))
+                                ){
+                                    ColCol deckpool = world.add(to_string(user.label,"Deck"));
+                                    Object retrived_deck = retrive_ptr(fdeckptr);
+                                    Object local_deck = deckpool.add(retrived_deck.label,TObject);
+                                    Ptr local_hand = deckpool.add("Hand",Object);
+                                        retrived_deck.Cards.retype(TObject);
+                                        retrived_deck.SideCards.retype(TObject);
+                                    local_deck.as(TObject) = retrived_deck.as(TObject);
+                                        retrived_deck.Cards.retype(Object);
+                                        retrived_deck.SideCards.retype(Object);
+                                        local_deck.Cards.retype(Object);
+                                        local_deck.SideCards.retype(Object);
+                                        local_deck.Cards.cells((k,v)=>{v.label(k);});
+                                        local_deck.SideCards.cells((k,v)=>{v.label(k);});
+
+                                    Ptr shuf = deadptr;
+                                    for(int s=0;s<2;s++) {
+                                        if(s==0) {
+                                            shuf = local_deck.Cards;
+                                        } else if(s==1) {
+                                            shuf = local_deck.SideCards;
+                                        }
+                                        for(int i=shuf.length-1;i>0;i--) {
+                                            shuf.swap(i,randi(0,i));
+                                        }
+                                    }
+
+
+                                    the_world.reload;
+                                }
+                            }
+                        });
+                    } else {
+                        text "NO DECKS" {text_theme;}
+                        script "setTimeout(()=>{window.location.href='/'},250)";
+                    }
+                }
+            }
+        } else {
+            sync_with_database;
+            sync_world(get_cookie(current_request,"worldcode"));
+            string ws_connect_behaviour = capture(
+                string s_classcode ; "[ANY]",
+                string s_guestid ; "[ANY]",
+                string s_worldcode ; "[ANY]"
+            ){
+                if(s_classcode.length==0) {s_classcode="GLOBAL";}
+                sync_class(s_classcode);
+                sync_user_provide_cookie(s_guestid);
+                sync_world(s_worldcode);
+                if(!is_live(world)) {
+                    print("Unit ",unit_uid," entered world ",capture_ptr(world)," with cfd ",cfd);
+                    Ptr cfds = world[0]["CFDs"];        
+                    cfds.try_lock_forever_then {
+                        bool not_in = cfds.none(v => {v==cfd});
+                        if(not_in) {
+                            cfds.push(cfd);
+                        }
+                    }
+                }
+                page_root.reload;
+            };
+
+            script "
+                const wsURL = new URL(window.location.href);
+                wsURL.protocol =
+                wsURL.protocol === 'https:' ? 'wss:' : 'ws:';
+                wsURL.hash = '';
+                const ws = new WebSocket(wsURL.href);
+                window.ws = ws;
+
+                ws.onopen = () => {
+                    console.log('WebSocket connected');
+                    eval(fill_capture(\""+ws_connect_behaviour+"\",\""+js_lit(get_cookie(current_request,"classcode"))+"\",\""+js_lit(user.label)+"\",\""+js_lit(get_cookie(current_request,"worldcode"))+"\"));
+                };
+                ws.onmessage = (event) => {
+                    read_run_response(event.data);
+                };
+                ws.onclose = () => {
+                    console.log('WebSocket closed');
+                };
+                ws.onerror = (error) => {
+                    console.log('WebSocket error', error);
+                };
+            ";
+        
+            text "Connecting websocket or world not found";
+        }
+    }
+}

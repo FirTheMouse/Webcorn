@@ -120,9 +120,6 @@ function tokAt(cx, cy) {
     return document.elementsFromPoint(cx, cy)
         .find(e => e.classList.contains('tok') && e.dataset.ptr);
 }
-function errAt(cx, cy) {
-    return document.elementsFromPoint(cx, cy).find(e => e.classList.contains('err'));
-}
 function placeAnchor(t) {
     const r = t.getBoundingClientRect();
     const c = codeEl.getBoundingClientRect();
@@ -142,12 +139,52 @@ new MutationObserver(() => {
     anchor.style.visibility = has ? 'visible' : 'hidden';
 }).observe(anchor, {childList: true, subtree: true});
 
+const ERR_HIDE_MS = 25;
+let errTimer = null;
+let errPath = null; 
+let overErr = false; 
+
+function errAt(cx, cy) {
+    return document.elementsFromPoint(cx, cy)
+        .find(e => e.classList.contains('err') && e.dataset.errorpath);
+}
+function placeErr(box) {
+    const r = box.getBoundingClientRect();
+    const c = codeEl.getBoundingClientRect();
+    errAnchor.style.visibility = 'hidden';
+    errAnchor.style.left = (r.left - c.left + codeEl.scrollLeft) + 'px';
+    errAnchor.style.top  = (r.bottom - c.top + codeEl.scrollTop) + 'px';
+}
+function hideErrNow() { clearTimeout(errTimer); errPath = null; errAnchor.style.visibility = 'hidden'; }
+function scheduleHideErr() {
+    clearTimeout(errTimer);
+    errTimer = setTimeout(() => { if(!overErr) hideErrNow(); }, ERR_HIDE_MS);
+}
+function sendErr(box) {
+    const path = box.dataset.errorpath;
+    if(path === errPath) return;
+    errPath = path;
+    placeErr(box);
+    new Function(fill_capture(errFragment, JSON.stringify(path))).call(sink);
+}
+
+new MutationObserver(() => {
+    const p = errAnchor.firstElementChild;
+    const has = p && p.childNodes.length && errPath;
+    errAnchor.style.visibility = has ? 'visible' : 'hidden';
+}).observe(errAnchor, {childList: true, subtree: true});
+errAnchor.addEventListener('mouseenter', () => { overErr = true; clearTimeout(errTimer); });
+errAnchor.addEventListener('mouseleave', () => { overErr = false; scheduleHideErr(); });
+
 sink.addEventListener('mousemove', ev => {
-    const e = errAt(ev.clientX, ev.clientY);
-    if(e) {
-        
+    const box = errAt(ev.clientX, ev.clientY);
+    if(box) {
+        clearTimeout(hoverTimer); hoverPtr = null; hideAnchor();
+        clearTimeout(errTimer);
+        sendErr(box);
         return;
     }
+    if(errPath) scheduleHideErr();
 
     const t = tokAt(ev.clientX, ev.clientY);
     const ptr = t ? t.dataset.ptr : null;

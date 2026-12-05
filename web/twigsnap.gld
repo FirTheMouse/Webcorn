@@ -395,7 +395,7 @@ global string object_to_js(Object ob) {
 global int emit_js(string js) {
     string& src = ctx_source;
     if(src!=0) {if(src=="go") {} else { src.append("@"); }}
-    src+=("RUN "+js);
+    src+=escape_ats("RUN "+js);
 }
 global string emit_reload(Context c, Node n) {
     string& src = ctx_source;
@@ -406,12 +406,28 @@ global string emit_reload(Context c, Node n) {
     string oldsrc = src;
     src = "";
     htmlemit n;
-    src = (oldsrc+src);
+    src = escape_ats(oldsrc+src);
+    return src;
+}
+global string emit_w_reload(string nid, Context c, Node n) {
+    string& src = ctx_source;
+    if(src.length!=0) {
+        if(src=="go") {} else { src.append("@"); }
+    }
+    src+=("FRAG " + nid + " ");
+    string oldsrc = src;
+    src = "";
+    htmlemit n;
+    src = escape_ats(oldsrc+src);
     return src;
 }
 "component" {
     on ".\"reload\"" {
         emit_reload(ctx.sub,ctx.node.left.scope_owner);
+    }
+    on ".'reload_w'(any)" {
+        execut(ctx.node.right.left);
+        emit_w_reload(ctx.node.right.left.value.getStr,ctx.sub,ctx.node.left.scope_owner);
     }
 }
 global string emit_full_page_reload(Context c){

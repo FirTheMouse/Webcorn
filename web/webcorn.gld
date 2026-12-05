@@ -1,4 +1,18 @@
 if(false) {
+    repeat(3) {
+        tstart("opp");
+        string s = "Name:Joe;Age:42;Occupation:Fireman;Color:blue";
+        TObject joe;
+        s.split(";",prop=>{
+            Collection props = prop.split(":"); 
+            joe[props[0]] = from_string(props[1]);
+        });
+        print(joe);
+        tstopp("opp");
+    }
+}
+
+if(false) {
     string datify(int d) {
         string a_era = "";
         int adjusted = 0;
@@ -21,7 +35,104 @@ if(false) {
         Kapenka: ["NORTH 1","NORTH 2","Kafas","MOUNTAINS","Desarmon","Arrus","Setoar","Melia","Edpagar"]
     ]; 
     setsidx(a,randi(0,a.length-1));
-    print(blue(datify(randi(0,2000))),"\n",green((*a).rand));
+    int year = randi(0,2000);
+    string location = (*a).rand;
+    string region = a.celllabel;
+    print(blue(datify(year)),"\n",green(location));
+
+    bool in_era(int start, int end) {return (year>=start&&year<end);}
+
+    if(region=="Tamor") {
+        if(location=="Chora") {
+            print("Costal bluff from a pleasent beach with mediterranean forest at its top, a medium river coming down through it.");
+        } else if(location=="Ressa") {
+            print("Dense expanse of hills covered in evergreen forest by a large river.");
+        } else if(location=="Vice") {
+            print("Dramatic moutnain range rising from the ocean along a gray and rocky beach with forested foothills inland.");
+        } else if(location=="Seaston") {
+            print("Dreary rolling hills with patches of forest by a narrow river and a coarse beach.");
+        } else if(location=="Metter") {
+            print("Dense decidious forest with a few rolling hills along a rapid medium river with giant moutains on the horizion.");
+        } else if(location=="Sherra") {
+            print("Tranquil expanse of gently rising decidious forest by a coarse beach.");
+        } else if(location=="Silver City") {
+            print("Dramatic valley framed by two massive mountain ranges with a flat sparsely forested section running to the coast along a medium river");
+        } else if(location=="Academy of Iscile") {
+            print("Plataeu within a massive mountain range at high altitude.");
+        }
+    }
+
+    if(region=="Maritimes") {
+        if(location=="Chora") {
+            print("Costal bluff from a pleasent beach with mediterranean forest at its top, a medium river coming down through it.");
+        } else if(location=="Ressa") {
+            print("Dense expanse of hills covered in evergreen forest by a large river.");
+        } else if(location=="Vice") {
+            print("Dramatic moutnain range rising from the ocean along a gray and rocky beach with forested foothills inland.");
+        } else if(location=="Seaston") {
+            print("Dreary rolling hills with patches of forest by a narrow river and a coarse beach.");
+        } else if(location=="Metter") {
+            print("Dense decidious forest with a few rolling hills along a rapid medium river with giant moutains on the horizion.");
+        } else if(location=="Sherra") {
+            print("Tranquil expanse of gently rising decidious forest by a coarse beach.");
+        } else if(location=="Silver City") {
+            print("Dramatic valley framed by two massive mountain ranges with a flat sparsely forested section running to the coast along a medium river");
+        } else if(location=="Academy of Iscile") {
+            print("Plataeu within a massive mountain range at high altitude.");
+        }
+    } else if(region=="North") {
+        if(location=="Cloudspire") {
+            print("A dramatic valley formed by a powerful river surrounded by large mountains.");
+        } else if(location=="Delia") {
+            print("A wide hilly valley full of evergreen forests along a slow, wide, river with large mountains on the horizion all around.");
+        } else if(location=="Redclaw") {
+            print("Vast flat deciduous forests with a few prominent hills along a slow and narrow river.");
+        } else if(location=="Neuin") {
+            print("Vast open plains with some patches of deciduous forest along a massive river.");
+        } else if(location=="Greenlake") {
+            print("Densely forested area by a giant lake.");
+        } else if(location=="Crystalia") {
+            print("Expanse of rolling hills with sparse strips of mixed forest, towering mountains on the horizion and a sheer cliff dropping to the sea, by a medium sized river.");
+        } else if(location=="Coast Rapids") {
+            print("Heavily forested marshland in a delta leading out to sea.");
+        } else if(location=="Frosthold") {
+            print("Wide snowy taiga with a long running cliff creating a natural hollow.");
+        }
+
+        if(in_era(100,400)) {
+            print("A small group of tents");
+        } else if(in_era(400,700)) {
+            print("Advanced tribal society with a few early agricultural permenant settlments");
+        } else if(in_era(700,1000)) {
+            print("Permenant agricultural settlments dominate and tribes are slowly asborbed");
+        } else if(in_era(1000,1590)) {
+            print("Kingdom of Avalia");
+        } else if(in_era(1590,1858)) {
+            print("Northern Kingdom");
+        } else if(in_era(1858,2000)) {
+            print("The Republic");
+        }
+    } else if(region=="Searas") {
+        if(location=="Secia") {
+            print("Giant mountains towering on three sides with a relativly flat open valley formed along a broad river with some sparse forest.");
+        } else if(location=="Se Beri") {
+            print("Open temperate plains along a broad river with stretches of forest.");
+        } else if(location=="Camora") {
+            print("Open temperate plains along the coast at the mouth of a broad river.");
+        } else if(location=="Letia") {
+            print("Vast hilly expanse with a few patches of mixed forest along a massive river.");
+        } else if(location=="Se Ecran") {
+            print("Open temperate hilly plains along a broad river.");
+        } else if(location=="Borme") {
+            print("Foothills of a massive mountain range with vast open plains of gently rolling hills with almost no trees.");
+        } else if(location=="Vellara") {
+            print("Humid lowland by a large river fading into the coast and wetlands.");
+        } else if(location=="Kamena") {
+            print("Mouth of a large river before entering a collosal valley covered in evergreen forests formed by a great lake between enormous mountains.");
+        } else if(location=="Emarār") {
+            print("Oasis in a desert.");
+        }
+    }
 }
 
 if(true) {
