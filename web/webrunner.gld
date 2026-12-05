@@ -332,7 +332,7 @@ while(0<1) {
         //     continue;
         // }
         
-        string slashpath = first_line.slice(" ", 1, 2);
+        string slashpath = first_line.slice(" ", 0, 1);
         string unslashpath = slashpath.substr(1,slashpath.length-1); //Strip the slash
 
         if(tracking_enabled) {
