@@ -1,0 +1,116 @@
+if(unit_has_arg("--init")) {
+    print("Trainbase reseting!");
+    ColColCol sub = usubunits.add(project_path+"data.gsu");
+        ColCol common = sub.add("Common");
+            Ptr bydate = common.add("ByDate",int);
+        ColCol records = sub.add("Records");
+            read_file(project_path+"records.csv").split("\r\n",(line,linecount)=>{
+                Object person = records.add(Ptr);
+                if(linecount==0) {
+                    line = line.substr(3);
+                }
+                line.split(',',(field,fieldcount)=>{
+                    if(fieldcount==0) {person.register(field);}
+                    else if(fieldcount==1) {person.Email = field;}
+                    else if(fieldcount==2) {
+                        person.TrainedDate = field;
+                        int datenum = 0;
+                        int monthoffset = 0;
+                        field.split('-',(date,datecount)=>{
+                            if(datecount==0) {
+                                datenum += stoi(date)-1;
+                            }
+                            else if(datecount==1) {
+                                if(date=="Jan") {monthoffset = 0;}
+                                else if(date=="Feb") {monthoffset = 31;}
+                                else if(date=="Mar") {monthoffset = 59;}
+                                else if(date=="Apr") {monthoffset = 90;}
+                                else if(date=="May") {monthoffset = 120;}
+                                else if(date=="Jun") {monthoffset = 151;}
+                                else if(date=="Jul") {monthoffset = 181;}
+                                else if(date=="Aug") {monthoffset = 212;}
+                                else if(date=="Sep") {monthoffset = 243;}
+                                else if(date=="Oct") {monthoffset = 273;}
+                                else if(date=="Nov") {monthoffset = 304;}
+                                else if(date=="Dec") {monthoffset = 334;}
+
+                                datenum += monthoffset;
+                            }
+                            else if(datecount==2) {
+                                int year = stoi(date);
+                                if(year<100) {year += 2000;}
+
+                                int yeardays = year;
+                                yeardays -= 2026;
+                                yeardays *= 365;
+                                datenum += yeardays;
+
+                                int prev = year;
+                                prev -= 1;
+
+                                int div4 = prev/4;
+                                int div100 = prev/100;
+                                int div400 = prev/400;
+
+                                int leapdays = div4;
+                                leapdays -= div100;
+                                leapdays += div400;
+                                leapdays -= 491;
+
+                                datenum += leapdays;
+
+                                int check4 = year/4;
+                                check4 *= 4;
+
+                                int check100 = year/100;
+                                check100 *= 100;
+
+                                int check400 = year/400;
+                                check400 *= 400;
+
+                                int leapyear = 0;
+
+                                if(check4==year) {
+                                    leapyear = 1;
+                                }
+                                if(check100==year) {
+                                    leapyear = 0;
+                                }
+                                if(check400==year) {
+                                    leapyear = 1;
+                                }
+
+                                if(monthoffset>=59) {
+                                    datenum += leapyear;
+                                }
+                            }
+                        });
+
+                        datenum *= 86400;
+                        datenum += 1767225600;
+
+                        person.TrainedNum = datenum;
+
+                        int nexttraining = datenum;
+                        nexttraining += 63072000;
+
+                        person.NextTrainingNum = nexttraining;
+
+                        bydate.put(person,datenum);
+                        bydate.do((num,numat)=>{
+                            if(num>datenum) {
+                                bydate.swap(bydate.length-1,numat);
+                            }
+                        });
+                    }
+                });
+            });
+    sub.clear_all_locks;
+    sub.save;
+} else {
+    print("Loading database");
+    tstart("database_load");
+    ColColCol sub = load_subunit(project_path+"data.gsu");
+    sub.clear_all_locks;
+    print("Database loaded in: ",tstop("database_load"));
+}

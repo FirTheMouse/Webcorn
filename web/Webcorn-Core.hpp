@@ -1359,6 +1359,11 @@ namespace Acorn {
             CHECK_ERROR("Bad string in js_do!");
             output = to_js_expr(s.to_std());
         },sizeof(Ptr),string_id);
+        uint32_t js_capture_id = add_function("js_capture",[this](Context& ctx){
+            standard_sub_process(ctx);
+            string output = resolve_string_ticket(ctx.node());
+            output = ctx.node().getString(0);
+        },sizeof(Ptr),string_id);
 
         std::string to_js_lit(std::string s) {
             return "'"+escape_js_string(s)+"'";
@@ -1978,6 +1983,28 @@ namespace Acorn {
                 }
             };
             x_handlers[capture_id] = [this](Context& ctx){
+                // if(!ctx.node().scopes().empty()&&ctx.node().scopes()[0].owner()!=ctx.node()) {
+                //     ctx.node().scopes()[0].owner(ctx.node());
+                // }
+                // if(!ctx.node().scopes().empty()&&ctx.source().to_std()=="go") {
+                //     ctx.source() = "";
+                //     standard_travel_pass(ctx.node().scopes()[0],ctx);
+                // } else {
+                //     standard_sub_process(ctx);
+                //     string output = resolve_string_ticket(ctx.node());
+                //     output = "run('"+Ptr_to_string(ctx.node(),ctx.node().cachelevel)+"'";
+                //     for(int i=0;i<ctx.node().children().length();i++) {
+                //         Node arg = ctx.node().children()[i];
+                //         if(arg.type()==var_decl_id) {
+                //             output.push(",'[VAR]'");
+                //         } else {
+                //             //print("ARG: ",node_to_string(arg));
+                //             output.push(","+string(*(Ptr*)arg.value().get()).to_std());
+                //         }
+                //     }
+                //     output.push(")");
+                // }
+
                 if(!ctx.node().scopes().empty()&&ctx.node().scopes()[0].owner()!=ctx.node()) {
                     ctx.node().scopes()[0].owner(ctx.node());
                 }
@@ -1988,13 +2015,32 @@ namespace Acorn {
                     standard_sub_process(ctx);
                     string output = resolve_string_ticket(ctx.node());
                     output = "run('"+Ptr_to_string(ctx.node(),ctx.node().cachelevel)+"'";
+                    std::function<void(Node)> eval_arg = [&](Node arg){                   
+                        if(is_live(arg.value())){
+                            uint32_t vtype = arg.value().type();
+                            if(arg.type()==var_decl_id) {
+                                output.push(",'[VAR]'");
+                            } else if(arg.type()==to_js_expr_id) {
+                                output.push(","+string(*(Ptr*)arg.value().get()).to_std());
+                            } else if(arg.type()==js_capture_id) {
+                                output.push(","+string(*(Ptr*)arg.value().get()).to_std());
+                            } else if(vtype!=undefined_id&&vtype!=void_id) {
+                                std::string asstr = "";
+                                if(vtype==string_id) {asstr = string(*(Ptr*)arg.value().get()).to_std();}
+                                else if(is_immutable_ptr_alias(vtype)) {asstr = capture_ptr(arg.getPtr());}
+                                else {asstr = value_as_string(arg.value());}
+    
+                                output.push(","+to_js_lit(labels[vtype]+":"+asstr));
+                            }
+                        }
+                    };
                     for(int i=0;i<ctx.node().children().length();i++) {
                         Node arg = ctx.node().children()[i];
-                        if(arg.type()==var_decl_id) {
-                            output.push(",'[VAR]'");
-                        } else {
-                            //print("ARG: ",node_to_string(arg));
-                            output.push(","+string(*(Ptr*)arg.value().get()).to_std());
+                        if(arg.type()==equals_id) {
+                            eval_arg(arg.left());
+                            eval_arg(arg.right());
+                        } else{
+                            eval_arg(arg);
                         }
                     }
                     output.push(")");

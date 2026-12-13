@@ -1,0 +1,286 @@
+if(false) {
+
+}
+
+
+
+if(false) {
+    string datify(int d) {
+        string a_era = "";
+        int adjusted = 0;
+        if(d<1000) {
+            adjusted = 1000-d; a_era = "E";
+        } else if(d<1590) {
+            adjusted = d-1000; a_era = "ME";
+        } else if(d>=1590) {
+            adjusted = d-1590; a_era = "CE";
+        }
+        return to_string(d)+" C ("+to_string(adjusted)+" "+a_era+")";
+    }   
+
+    Ptr a = [
+        North: ["Cloudspire","Delia","Redclaw","Neuin","Greenlake","Crystalia","Coast Rapids","Frosthold"], 
+        Searas: ["Secia","Se Beri","Camora","Letia","Se Ecran","Borme","Vellara","Kamena","Emarār"],
+        Maritimes: ["Chora","Ressa","Vice","Seaston","Metter","Sherra","Silver City","Academy of Iscila"], 
+        Tamor: ["Edassa","Ma'Kut","Gahun","Kauhmut","Nidaji","Torkamena","Igri","Pris"],
+        MonWetia: ["Mor Sed","Mon Egay","Armona","Navarae","Tefkara","Se Eliar","Koregay","Ar Kamena"],
+        Kapenka: ["NORTH 1","NORTH 2","Kafas","MOUNTAINS","Desarmon","Arrus","Setoar","Melia","Edpagar"]
+    ]; 
+    setsidx(a,randi(0,a.length-1));
+    int year = randi(0,2000);
+    string location = (*a).rand;
+    string region = a.celllabel;
+    print(blue(datify(year)),"\n",green(location));
+
+    bool in_era(int start, int end) {return (year>=start&&year<end);}
+
+    if(region=="Tamor") {
+        if(location=="Chora") {
+            print("Costal bluff from a pleasent beach with mediterranean forest at its top, a medium river coming down through it.");
+        } else if(location=="Ressa") {
+            print("Dense expanse of hills covered in evergreen forest by a large river.");
+        } else if(location=="Vice") {
+            print("Dramatic moutnain range rising from the ocean along a gray and rocky beach with forested foothills inland.");
+        } else if(location=="Seaston") {
+            print("Dreary rolling hills with patches of forest by a narrow river and a coarse beach.");
+        } else if(location=="Metter") {
+            print("Dense decidious forest with a few rolling hills along a rapid medium river with giant moutains on the horizion.");
+        } else if(location=="Sherra") {
+            print("Tranquil expanse of gently rising decidious forest by a coarse beach.");
+        } else if(location=="Silver City") {
+            print("Dramatic valley framed by two massive mountain ranges with a flat sparsely forested section running to the coast along a medium river");
+        } else if(location=="Academy of Iscile") {
+            print("Plataeu within a massive mountain range at high altitude.");
+        }
+    }
+
+    if(region=="Maritimes") {
+        if(location=="Chora") {
+            print("Costal bluff from a pleasent beach with mediterranean forest at its top, a medium river coming down through it.");
+        } else if(location=="Ressa") {
+            print("Dense expanse of hills covered in evergreen forest by a large river.");
+        } else if(location=="Vice") {
+            print("Dramatic moutnain range rising from the ocean along a gray and rocky beach with forested foothills inland.");
+        } else if(location=="Seaston") {
+            print("Dreary rolling hills with patches of forest by a narrow river and a coarse beach.");
+        } else if(location=="Metter") {
+            print("Dense decidious forest with a few rolling hills along a rapid medium river with giant moutains on the horizion.");
+        } else if(location=="Sherra") {
+            print("Tranquil expanse of gently rising decidious forest by a coarse beach.");
+        } else if(location=="Silver City") {
+            print("Dramatic valley framed by two massive mountain ranges with a flat sparsely forested section running to the coast along a medium river");
+        } else if(location=="Academy of Iscile") {
+            print("Plataeu within a massive mountain range at high altitude.");
+        }
+    } else if(region=="North") {
+        if(location=="Cloudspire") {
+            print("A dramatic valley formed by a powerful river surrounded by large mountains.");
+        } else if(location=="Delia") {
+            print("A wide hilly valley full of evergreen forests along a slow, wide, river with large mountains on the horizion all around.");
+        } else if(location=="Redclaw") {
+            print("Vast flat deciduous forests with a few prominent hills along a slow and narrow river.");
+        } else if(location=="Neuin") {
+            print("Vast open plains with some patches of deciduous forest along a massive river.");
+        } else if(location=="Greenlake") {
+            print("Densely forested area by a giant lake.");
+        } else if(location=="Crystalia") {
+            print("Expanse of rolling hills with sparse strips of mixed forest, towering mountains on the horizion and a sheer cliff dropping to the sea, by a medium sized river.");
+        } else if(location=="Coast Rapids") {
+            print("Heavily forested marshland in a delta leading out to sea.");
+        } else if(location=="Frosthold") {
+            print("Wide snowy taiga with a long running cliff creating a natural hollow.");
+        }
+
+        if(in_era(100,400)) {
+            print("A small group of tents");
+        } else if(in_era(400,700)) {
+            print("Advanced tribal society with a few early agricultural permenant settlments");
+        } else if(in_era(700,1000)) {
+            print("Permenant agricultural settlments dominate and tribes are slowly asborbed");
+        } else if(in_era(1000,1590)) {
+            print("Kingdom of Avalia");
+        } else if(in_era(1590,1858)) {
+            print("Northern Kingdom");
+        } else if(in_era(1858,2000)) {
+            print("The Republic");
+        }
+    } else if(region=="Searas") {
+        if(location=="Secia") {
+            print("Giant mountains towering on three sides with a relativly flat open valley formed along a broad river with some sparse forest.");
+        } else if(location=="Se Beri") {
+            print("Open temperate plains along a broad river with stretches of forest.");
+        } else if(location=="Camora") {
+            print("Open temperate plains along the coast at the mouth of a broad river.");
+        } else if(location=="Letia") {
+            print("Vast hilly expanse with a few patches of mixed forest along a massive river.");
+        } else if(location=="Se Ecran") {
+            print("Open temperate hilly plains along a broad river.");
+        } else if(location=="Borme") {
+            print("Foothills of a massive mountain range with vast open plains of gently rolling hills with almost no trees.");
+        } else if(location=="Vellara") {
+            print("Humid lowland by a large river fading into the coast and wetlands.");
+        } else if(location=="Kamena") {
+            print("Mouth of a large river before entering a collosal valley covered in evergreen forests formed by a great lake between enormous mountains.");
+        } else if(location=="Emarār") {
+            print("Oasis in a desert.");
+        }
+    }
+}
+
+if(true) {
+    print("Starting webcorn");
+    int units = 0;
+    string arg_units = unit_get_arg("--units=");
+    if(arg_units.length!=0) {
+        units = stoi(arg_units);
+    }
+
+    string arg_tls = unit_get_arg("--tls=");
+    if(arg_tls.length!=0) {
+        if(unit_uid==1) {
+            if(arg_tls=="self") {
+                init_tls("web/files/cert.pem","web/files/key.pem");
+            } else {
+                init_tls("/etc/letsencrypt/live/"+arg_tls+"/fullchain.pem", "/etc/letsencrypt/live/"+arg_tls+"/privkey.pem");
+            }
+            print(unit_uid," initilized tls");
+        }
+    }
+
+    int log_verbosity = 0;
+    global string arg_verbosity = unit_get_arg("--verbosity=");
+    if(arg_verbosity.length!=0) {log_verbosity = stoi(arg_verbosity);}
+
+    global string project_path = "";
+    string arg_path = unit_get_arg("--project=");
+    if(arg_path.length!=0) {project_path = arg_path;}
+
+    if(log_verbosity>3) {
+        print("project path: ",project_path);
+    }
+
+    string arg_initcode = unit_get_arg("--script=");
+    if(arg_initcode.length!=0) {
+        Node initroot = compile(read_file(arg_initcode));
+        execut initroot;
+    } else if(project_path.length>0) {
+        string potential_initpath = project_path+"init.gld";
+        if(file_exists(potential_initpath)) {
+            Node initroot = compile(read_file(potential_initpath));
+            execut initroot;
+        }
+    }
+
+    string arg_tickcode = unit_get_arg("--tick=");
+    Node tickroot = deadnode;
+    if(arg_tickcode.length!=0) {
+        tickroot = compile(read_file(arg_tickcode));
+    } else if(project_path.length>0) {
+        string potential_tickpath = project_path+"tick.gld";
+        if(file_exists(potential_tickpath)) {
+            tickroot = compile(read_file(potential_tickpath));
+        }
+    }
+
+
+    string unitcode_path = "web/webrunner.gld";
+    string arg_unitcode = unit_get_arg("--unitcode=");
+    if(arg_unitcode.length!=0) {
+        unitcode_path = arg_unitcode;
+    } 
+
+    string unitcode = read_file(unitcode_path);
+
+    Ptr bool file_whitelist;
+    string arg_whitelist = unit_get_arg("--files=");
+    if(arg_whitelist.length!=0) {
+        Ptr string files = split_str(arg_whitelist,",");
+        for(int i=0;i<files.length;i++) {
+            file_whitelist.put(files.get(i),true);
+        }
+    }
+
+    if(unit_uid==1) {
+        start_session_manager(unitcode);
+        print("Started the session manager");
+    }
+
+    //string botcode = read_file("web/botrunner.gld");
+    //start_bot_manager(botcode);
+    //print("Started the bot manager");
+    //dispatch_bot(1,"example.com",botcode);
+
+    int fd = socket;
+    int port = 8080;
+
+    string arg_port = unit_get_arg("--port=");
+    if(arg_port.length!=0) {
+        port = stoi(arg_port);
+    }
+    print("Attempting to start a server on ",port);
+
+    bind(fd,port);
+    listen(fd);
+    print("Opened a new server on ",port);
+
+    if(units>0) {
+        print("Setting up ",units," units");
+        for(int i=0;i<units;i++) {
+            setup_unit(fd,unitcode);
+        }
+        print("Setup complete");
+        if(is_live(tickroot)) {
+            execut tickroot; 
+        } else {
+            while(!unit_shutdown_flag) {
+                catch {
+                    print("Caught some error, terminating all servers");
+                    terminate_all_servers; 
+                    print("Finished terminating servers");
+                    break;
+                }
+            }
+        }
+    } else {
+        while(0<1) {
+            int cfd = accept(fd);
+            catch {
+                terminate_all_servers; 
+                print("Finished terminating servers");
+                break;
+            }
+
+            if(cfd>0) {
+                if(log_verbosity>1){tstart("dispatch_desc");}
+                string req = read(cfd);
+                if((req=="BADREQUEST")||unit_error) {
+                    print("Failed to read a request in ",tstop("dispatch_desc"));
+                    close(cfd);
+                    continue;
+                }
+                string session = get_cookie(req,"session");
+                if(log_verbosity>1) {print("Request at ",unit_time_precise," Session: ",session);}
+                string first_line = req.substr(0, req.find("\r\n"));
+                string method = first_line.substr(0, first_line.find(" "));
+                string slashpath = first_line.slice(" ", 1, 2);
+                string unslashpath = slashpath.substr(1,slashpath.length-1);
+                if(log_verbosity>1){print("Path: ",slashpath," Method: ",method);}
+                if(unslashpath.find(".")>0) {
+                    string strip_to_directory = "";
+                    for(int i=unslashpath.length-1;i>0;i=i-1)  {
+                        if(unslashpath.slice(i-1,i)=="/") {strip_to_directory = unslashpath.slice(0,i-1); i=0;}
+                    }
+                    if(strip_to_directory.length>0 && file_whitelist.has(strip_to_directory)) {
+                        if(log_verbosity>1){print("Dispatching to any server to handle file ",unslashpath," decided in ",tstop("dispatch_desc"));}
+                        dispatch_unit("ANYSERVE", cfd, "SERVE "+unslashpath+"\r\n", unitcode);
+                        continue;
+                    }
+                }
+                if(session=="ANYSERVE") {print("Malicious request attempted to spoof the dispatcher:\n",req); tstop("dispatch_desc"); continue;}
+
+                if(log_verbosity>1){print("Dispatching server to handle request ",cfd," decided in ",tstop("dispatch_desc"));}
+                dispatch_unit(session,cfd,req,unitcode);
+            }
+        }
+    }
+}

@@ -1,0 +1,15 @@
+string lib_path = project_path+"data.gsu";
+
+if(unit_has_arg("--init")) {
+    print("Library reseting!");
+    ColColCol lib = usubunits.add(lib_path);
+        lib.add("Library").add("Books",TObject);
+    lib.clear_all_locks;
+    lib.save;
+} else {
+    print("Loading database");
+    tstart("database_load");
+    ColColCol lib = load_subunit(project_path+"data.gsu");
+    lib.clear_all_locks;
+    print("Database loaded in: ",tstop("database_load"));
+}

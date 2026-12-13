@@ -1,0 +1,307 @@
+##
+    global string golden_color = " #dea426";
+    global string golden_color_L1 = "rgb(235, 175, 47)";
+    global string golden_color_D1 = "rgb(201, 150, 39)";
+
+    global string parchment_color = " #c9b184";
+    global string parchment_color_L1 = " #ddc69b";
+    global string parchment_color_D1 = " #ad9265";
+
+    global string pebble_color = "rgb(67, 67, 67)";
+    global string pebble_color_L2 = "rgb(110, 110, 110)";
+    global string pebble_color_L1 = "rgb(83, 83, 83)";
+    global string pebble_color_D1 = "rgb(52, 51, 51)";
+    global string pebble_color_D2 = "rgb(30, 30, 30)";
+
+    global string pine_color = "rgb(31, 60, 27)";
+    global string pine_color_L1 = "rgb(39, 76, 34)";
+
+    global string backgroundwhite = "rgb(225, 225, 225)";
+    global string cardwhite =  "rgb(247, 244, 244)";
+    global string bannerwhite = "rgb(211, 211, 211)";
+    global string componentwhite = "rgb(255, 249, 249)";
+##
+
+
+
+
+inlined main_font {
+    "font-family" : "system-ui, sans-serif";
+}
+inlined golden_font {
+    "font-family" : "'Short Stack', system-ui, sans-serif";
+}
+inlined metal_font {
+    "font-family" : "'Walter Turncoat', system-ui, sans-serif";
+}   
+inlined text_theme {
+    "font-size" : "0.7rem";
+    "font-weight" : "600";
+    main_font;
+}
+inlined messy_text_theme {
+    "font-size" : "0.7rem";
+    "font-weight" : "800";
+    metal_font;
+}
+inlined standard_button_theme {
+    "border" : "none";
+    "border-radius" : "8px";
+    "padding" : "6px";
+    text_theme;
+}
+inlined air_input_theme {
+    "border" : "none";
+    "border-bottom" : "2px solid rgb(200,200,200)";
+    "background-color" : "transparent";
+    "padding" : "0px 4px";
+    text_theme;
+}
+inlined hoverable_theme {
+    "background-color" : transparent;
+    "transition" : "background-color 0.15s ease";
+    "onmouseenter" : "if(this.style.backgroundColor==='transparent')this.style.backgroundColor='rgba(0,0,0,0.04)'";
+    "onmouseleave" : "if(this.style.backgroundColor==='rgba(0, 0, 0, 0.04)')this.style.backgroundColor='transparent'";
+}
+inlined skeleton_pulse {
+    "background" : "linear-gradient(90deg, rgb(60,60,60) 25%, rgb(80,80,80) 50%, rgb(60,60,60) 75%)";
+    "background-size" : "200% 100%";
+    "animation" : "skeleton_pulse 1.5s infinite";
+}
+inlined popup_background_theme {
+    "position" : "fixed";
+    "top" : "0";
+    "left" : "0";
+    "width" : "100%";
+    "height" : "100%";
+    "background-color" : "rgba(0,0,0,0.4)";
+    "z-index" : "1000";
+    "display" : "flex";
+    "justify-content" : "center";
+    "align-items" : "center";
+    "onclick" : "event.stopPropagation();";
+}
+inlined popup_panel_theme {
+    "background-color" : "white";
+    "border-radius" : "12px";
+    "padding" : "24px";
+    "display" : "flex";
+    "flex-direction" : "column";
+    "gap" : "16px";
+    "align-items" : "center";
+    "box-shadow" : "0 8px 32px rgba(0,0,0,0.2)";
+    "onclick" : "event.stopPropagation();";
+}
+void standard_header {
+    html '<meta name="viewport" content="width=device-width, initial-scale=1">';
+
+    style "
+        @import url('https://fonts.googleapis.com/css2?family=Short+Stack&display=swap');
+        @import url('https://fonts.googleapis.com/css2?family=Walter+Turncoat&display=swap');
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        html { font-size: 17px; }
+        @media (min-width: 560px) {
+            html { font-size: 20px; }
+        }
+        @keyframes skeleton_pulse { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+
+        input:focus {
+            outline: none;
+            box-shadow: none;
+        }
+    ";
+    script read_file("web/webcorn.js");
+}
+
+route "" {
+    standard_header;
+
+    div page_root {
+        "height" : "100vh";
+        "display" : "flex";
+        "flex-direction" : "column";
+        "background-color" : backgroundwhite;
+
+        div topbar {
+            "display" : "flex";
+            "flex-direction" : "row";
+            "height" : "5%";
+            "background-color" : bannerwhite;
+            "padding" : "5px";
+            "border-bottom" : "1px solid gray";
+        }  
+
+        stateless template div renderPerson(Object person) {
+            int now = stoi(unit_timestamp());
+
+            now /= 86400;
+            now *= 86400;
+
+            int remaining = person.NextTrainingNum;
+            remaining -= now;
+
+            int days_remaining = remaining/86400;
+
+            string status_color = "#39824b";
+            string status_background = "#e5f2e7";
+            string status_text_color = "#286139";
+
+            string status_label = "Up to date";
+            string status_text = to_string(days_remaining," days left");
+
+            if(days_remaining<0) {
+                status_color = "#c64b4b";
+                status_background = "#fbe5e5";
+                status_text_color = "#a12f2f";
+
+                int overdue = 0;
+                overdue -= days_remaining;
+
+                status_label = "Training expired";
+                status_text = to_string(overdue," days overdue");
+            }
+            else if(days_remaining==0) {
+                status_color = "#d4a026";
+                status_background = "#fff0d1";
+                status_text_color = "#89610b";
+
+                status_label = "Renewal required";
+                status_text = "Due today";
+            }
+            else if(days_remaining<=30) {
+                status_color = "#d4a026";
+                status_background = "#fff0d1";
+                status_text_color = "#89610b";
+
+                status_label = "Renewal approaching";
+            }
+
+            div {
+                "class" : "personcard";
+                "data-name" : person.label;
+                "background-color" : cardwhite;
+                "border-radius" : "10px";
+                "box-shadow" : "0 2px 6px rgba(0,0,0,0.08)";
+
+                "border-left-width" : "5px";
+                "border-left-style" : "solid";
+                "border-left-color" : status_color;
+
+                "padding" : "12px";
+                "display" : "flex";
+                "flex-direction" : "row";
+                "align-items" : "center";
+                "justify-content" : "space-between";
+                "gap" : "12px";
+
+                div {
+                    "display" : "flex";
+                    "flex-direction" : "column";
+                    "gap" : "4px";
+                    "min-width" : "0";
+
+                    text person.label {
+                        text_theme;
+                        "font-size" : "0.8rem";
+                        "font-weight" : "650";
+                        "color" : pebble_color_D2;
+                        "overflow-wrap" : "anywhere";
+                    }
+
+                    text to_string("Last trained: ",person.TrainedDate) {
+                        text_theme;
+                        "font-weight" : "400";
+                        "font-size" : "0.65rem";
+                        "color" : pebble_color_L2;
+                    }
+                }
+
+                div {
+                    "background-color" : status_background;
+                    "border-radius" : "8px";
+                    "padding" : "8px 12px";
+
+                    "display" : "flex";
+                    "flex-direction" : "column";
+                    "align-items" : "center";
+                    "justify-content" : "center";
+                    "flex-shrink" : "0";
+                    "gap" : "3px";
+
+                    text status_text {
+                        text_theme;
+                        "font-size" : "0.7rem";
+                        "font-weight" : "700";
+                        "color" : status_text_color;
+                    }
+
+                    text status_label {
+                        text_theme;
+                        "font-size" : "0.55rem";
+                        "font-weight" : "400";
+                        "color" : status_text_color;
+                    }
+                }
+            }
+        }
+
+        div data_panel {
+            "background-color" : backgroundwhite;
+            "display" : "flex"; "flex-direction" : "row";
+            "min-height" : "0";
+            "overflow-y" : "hidden";
+            div records_bydate {
+                "flex"  : "1";
+                "display" : "flex"; "flex-direction" : "column";
+                "gap" : "4px";
+                "padding" : "8px";
+                "border-right" : "1px solid gray";
+
+                input {
+                    air_input_theme;
+                    "placeholder" : "Search by name...";
+                    "oninput" : "
+                        const query = this.value.toLowerCase().trim();
+                        const people = this.parentElement.children[1].children;
+
+                        for(const person of people) {
+                            const name = person.dataset.name.toLowerCase();
+
+                            if(name.includes(query)) {
+                                person.style.display = 'flex';
+                            } else {
+                                person.style.display = 'none';
+                            }
+                        }
+                    ";
+                }
+                div {
+                    "display" : "flex"; "flex-direction" : "column";
+                    "gap" : "8px";
+                    "overflow-y" : "scroll";
+                    database.Common.ByDate.cells((k,v)=>{
+                        Object person = k;
+                        database.adopt(person);
+                        renderPerson(person);
+                    });
+                }
+            }
+            div all_records {
+                "flex" : "3";
+                "display" : "grid";
+                "grid-template-columns" : "repeat(auto-fill, minmax(300px,1fr))";
+                "overflow-y" : "scroll";
+                "align-content" : "start";
+                "gap" : "8px";
+                "padding" : "8px";
+                database.Records.cells((k,v)=>{
+                    renderPerson(v);
+                });
+            }
+        }
+    }
+}

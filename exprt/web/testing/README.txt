@@ -1,0 +1,1 @@
+This is just a starting point thats already been setup that can be duplicated for new projects.

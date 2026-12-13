@@ -18,6 +18,7 @@ add_custom_command(TARGET webcorn POST_BUILD
 option(USE_TLS "Enable TLS" OFF)
 option(USE_ASAN "Enable AddressSanitizer" OFF)
 option(USE_TSAN "Enable ThreadSanitizer" OFF)
+option(EXTR "Build standalone Acorn interpreter" OFF)
 
 if(USE_TLS)
     target_compile_definitions(webcorn PRIVATE USE_TLS=1)
@@ -50,3 +51,21 @@ if(USE_TSAN)
     target_link_options(webcorn PRIVATE -fsanitize=thread)
 endif()
 
+if(EXTR)
+    add_executable(acorn
+        acorn_main.cpp
+        GDSL/mixos-acorn/Acorn-Script.cpp
+        GDSL/mixos-acorn/Acorn-Workshop.cpp
+    )
+
+    target_include_directories(acorn PRIVATE GDSL)
+    target_compile_definitions(acorn PRIVATE USE_TLS=0)
+
+    find_package(Threads REQUIRED)
+    target_link_libraries(acorn PRIVATE Threads::Threads)
+
+    add_custom_command(TARGET acorn POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy
+    $<TARGET_FILE:acorn> ${CMAKE_SOURCE_DIR}/acorn
+    )
+endif()

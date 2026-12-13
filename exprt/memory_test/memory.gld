@@ -1,0 +1,330 @@
+//The following code is part of an experiment and is AI generated.
+//Do not use this as a refrence for styling or best practice.
+
+
+// One persistent world; private observations keyed by subject pointers.
+string action = unit_get_arg("--action=");
+string who = unit_get_arg("--who=");
+string from = unit_get_arg("--from=");
+string poolname = unit_get_arg("--pool=");
+string subjectname = unit_get_arg("--subject=");
+string detail = unit_get_arg("--text=");
+string otherpool=unit_get_arg("--other-pool=");
+string othername=unit_get_arg("--other=");
+// This handoff deliberately contains no seed observations. Never initialize over a checkpoint.
+ColColCol world=load_subunit("memory_test/world.gsu");
+ColCol places=world["Locations"];
+ColCol people=world["Characters"];
+ColCol things=world["Things"];
+ColCol common=world["Common"];
+
+// All subject keys originate from pool indexing, including during init.
+// Adopt and weaken saved pointer keys before reinserting them.
+void rekey(Ptr Ptr knowledge) {
+    Collection Ptr keys;
+    keys.clear;
+    knowledge.cells((key,notes)=>{keys.push(key);});
+    keys.do(k=>{
+        Ptr old=k;
+        Ptr subject=k;
+        Ptr notes=knowledge[old];
+        world.adopt(subject);
+        subject=make_weak(subject);
+        (&knowledge.get(old)).remove;
+        knowledge.put(subject,notes);
+    });
+}
+void rehydrate(Object person) {
+    Ptr Ptr knowledge=person.Knowledge;
+    rekey(knowledge);
+    knowledge.cells((subject,neighbors)=>{rekey(neighbors);});
+}
+people.cells((label,p)=>{rehydrate(p.as(Object));});
+Object create_person(string label,string display) {
+    Ptr Ptr knowledge=common.add(Ptr,label);
+    return people.Object(name:display; Knowledge:knowledge;).register(label);
+}
+Ptr Ptr ensure_neighbors(Object person,Ptr subject) {
+    Ptr Ptr knowledge=person.Knowledge;
+    if(!knowledge.has(subject)) {
+        Ptr Ptr fresh=common.add(Ptr);
+        knowledge.put(subject,fresh);
+    }
+    return knowledge[subject];
+}
+void relate(Object person,Ptr a,Ptr b,string note) {
+    Ptr Ptr left=ensure_neighbors(person,a);
+    if(!left.has(b)) {
+        Ptr string fresh=common.add(string);
+        left.put(b,fresh);
+        if(a!=b) {
+            Ptr Ptr right=ensure_neighbors(person,b);
+            right.put(a,fresh);
+        }
+    }
+    Ptr string notes=left[b];
+    bool known=false;
+    notes.do(s=>{if(s==note) known=true;});
+    if(known) {print("ALREADY KNOWN"); return;}
+    notes.push(note);
+    print("LEARNED ",person.label," / ",a.label," / ",b.label,": ",note);
+}
+void learn(Object person,Ptr subject,string note) {relate(person,subject,subject,note);}
+void recall_subject(Object person,Ptr subject) {
+    Ptr Ptr knowledge=person.Knowledge;
+    if(!knowledge.has(subject)) {print("UNKNOWN ",subject.label); return;}
+    Ptr Ptr neighbors=knowledge[subject];
+    neighbors.cells((other,col)=>{
+        Ptr string notes=col;
+        if(notes.length>0) {
+            if(subject==other) {print("  DIRECT ",other.label);}
+            else {print("  RELATED ",other.label);}
+            notes.do(note=>print("    ",note));
+        }
+    });
+}
+void share_relation(Object speaker,Object recipient,Ptr a,Ptr b,string note) {
+    Ptr Ptr knowledge=speaker.Knowledge;
+    if(!knowledge.has(a)) {print("REJECTED speaker does not know subject"); return;}
+    Ptr Ptr neighbors=knowledge[a];
+    if(!neighbors.has(b)) {print("REJECTED speaker does not know relation"); return;}
+    Ptr string notes=neighbors[b];
+    bool known=false;
+    notes.do(s=>{if(s==note) known=true;});
+    if(!known) {print("REJECTED speaker does not know statement"); return;}
+    string reported="Heard from "; reported += speaker.name; reported += ": "; reported += note;
+    relate(recipient,a,b,reported);
+}
+void share(Object speaker,Object recipient,Ptr subject,string note) {share_relation(speaker,recipient,subject,subject,note);}
+void view(Object person) {
+    print("PERSPECTIVE ",person.name);
+    Ptr Ptr knowledge=person.Knowledge;
+    knowledge.cells((subject,col)=>{
+        print("SUBJECT ",subject.label);
+        recall_subject(person,subject);
+    });
+}
+// Sleep is an external consolidation pass over private memory, not world truth.
+Collection Ptr sleep_groups;
+Collection Ptr group_owners;
+Collection Ptr subject_catalog;
+Ptr sleep_owner;
+string sleep_snapshot="";
+Collection Ptr catalog_owners;
+void catalog_known(Ptr subject,Ptr Ptr neighbors) {
+    bool found=false;
+    neighbors.cells((k,v)=>{Ptr string notes=v; if(notes.length>0) found=true;});
+    if(!found) return;
+    subject_catalog.push(subject);
+    catalog_owners.push(sleep_owner);
+    sleep_snapshot += "SUBJECT ";
+    sleep_snapshot += to_string(subject_catalog.length);
+    sleep_snapshot += " | ";
+    sleep_snapshot += subject.label;
+    sleep_snapshot += "\n";
+}
+void collect_group(string name,Ptr col) {
+    Ptr string notes=col;
+    if(notes.length==0) return;
+    sleep_groups.push(col);
+    group_owners.push(sleep_owner);
+    string number=to_string(sleep_groups.length);
+    sleep_snapshot += "GROUP ";
+    sleep_snapshot += number;
+    sleep_snapshot += " | ";
+    sleep_snapshot += name;
+    sleep_snapshot += "\n";
+    for(int i=0;i<notes.length;i++) {
+        string note=notes[i];
+        string idx=to_string(i+1);
+        sleep_snapshot += "  ";
+        sleep_snapshot += idx;
+        sleep_snapshot += ": ";
+        sleep_snapshot += note;
+        sleep_snapshot += "\n";
+    }
+}
+// Deduplicate traversal of the two views of a single relation notes column.
+Collection Ptr seen_relations;
+void collect_links(Ptr subject,Ptr Ptr neighbors) {
+    neighbors.cells((other,col)=>{
+        Ptr notes=col;
+        bool seen=false;
+        seen_relations.do(p=>{if(p==notes) seen=true;});
+        if(!seen) {
+            seen_relations.push(notes);
+            string name=subject.label;
+            if(subject!=other) {name += " <-> "; name += other.label;}
+            collect_group(name,notes);
+        }
+    });
+}
+void collect_sleep(Ptr owner) {
+    Object person=owner;
+    Ptr Ptr knowledge=person.Knowledge;
+    sleep_owner=owner;
+    string name=person.label;
+    sleep_snapshot += "CHARACTER ";
+    sleep_snapshot += name;
+    sleep_snapshot += "\n";
+    seen_relations.clear;
+    knowledge.cells((subject,neighbors)=>{catalog_known(subject,neighbors);});
+    knowledge.cells((subject,neighbors)=>{collect_links(subject,neighbors);});
+}
+// Each row: group:fact[,group:fact...] TAB subject ID TAB related ID TAB replacement.
+// Validate the complete plan before editing any persistent column. Numbers are snapshot-local.
+Collection string consumed;
+Collection Ptr dest_owners;
+Collection Ptr dest_a;
+Collection Ptr dest_b;
+Collection string replacements;
+int numbered_index(string id,int count) {
+    for(int i=0;i<count;i++) {string check=to_string(i+1); if(id==check) {return i;}}
+    return -1;
+}
+bool was_consumed(string id) {
+    bool found=false;
+    consumed.do(x=>{if(x==id) found=true;});
+    return found;
+}
+string fact_id(int group,int idx) {
+    string id=to_string(group+1); id+=":"; id+=to_string(idx+1); return id;
+}
+bool validate_row(string line) {
+    Collection string fields=split_str(line,"\t");
+    if(fields.length!=4) {print("REJECTED malformed row"); return false;}
+    int ai=numbered_index(fields[1],subject_catalog.length);
+    int bi=numbered_index(fields[2],subject_catalog.length);
+    if((ai<0)||(bi<0)) {print("REJECTED unknown destination subject"); return false;}
+    if(fields[3].length==0) {print("REJECTED empty replacement"); return false;}
+    Collection string sources=split_str(fields[0],",");
+    if(sources.length==0) {print("REJECTED empty source list"); return false;}
+    Ptr owner;
+    for(int i=0;i<sources.length;i++) {
+        Collection string parts=split_str(sources[i],":");
+        if(parts.length!=2) {print("REJECTED invalid source"); return false;}
+        int group=numbered_index(parts[0],sleep_groups.length);
+        if(group<0) {print("REJECTED unknown group"); return false;}
+        Ptr string notes=sleep_groups[group];
+        int idx=numbered_index(parts[1],notes.length);
+        if(idx<0) {print("REJECTED unknown fact"); return false;}
+        string id=fact_id(group,idx);
+        if(was_consumed(id)) {print("REJECTED repeated fact"); return false;}
+        Ptr current=group_owners[group];
+        if(i==0) owner=current;
+        else {if(owner!=current) {print("REJECTED cross-character merge"); return false;}}
+        consumed.push(id);
+    }
+    Ptr oa=catalog_owners[ai]; Ptr ob=catalog_owners[bi];
+    if((owner!=oa)||(owner!=ob)) {print("REJECTED unknown destination to character"); return false;}
+    dest_owners.push(owner);
+    dest_a.push(subject_catalog[ai]);
+    dest_b.push(subject_catalog[bi]);
+    replacements.push(fields[3]);
+    return true;
+}
+void sleep_pass() {
+    sleep_groups.clear; group_owners.clear; subject_catalog.clear; catalog_owners.clear;
+    seen_relations.clear; sleep_snapshot="";
+    people.cells((label,p)=>{Ptr owner=people[label]; collect_sleep(owner);});
+    if(action=="sleep") {print(sleep_snapshot); return;}
+    if(!file_exists("sleep-before.txt")) {print("REJECTED missing snapshot"); return;}
+    if(!file_exists("sleep-plan.tsv")) {print("REJECTED missing plan"); return;}
+    if(read_file("sleep-before.txt")!=(sleep_snapshot+"\n")) {print("REJECTED stale snapshot"); return;}
+    consumed.clear; dest_owners.clear; dest_a.clear; dest_b.clear; replacements.clear;
+    Collection string rows=split_str(read_file("sleep-plan.tsv"),"\n");
+    for(int i=0;i<rows.length;i++) {
+        if(rows[i].length>0) {
+            if(!validate_row(rows[i])) {print("ABORTED no changes saved"); return;}
+        }
+    }
+    if(replacements.length==0) {print("NO CHANGES"); return;}
+    // All removals use original positions and happen before any insertion.
+    for(int g=0;g<sleep_groups.length;g++) {
+        Ptr string notes=sleep_groups[g];
+        Collection int remove_at; remove_at.clear;
+        for(int j=0;j<notes.length;j++) {if(was_consumed(fact_id(g,j))) remove_at.push(j);}
+        remove_at.do_back(j=>notes.remove(j));
+    }
+    for(int i=0;i<replacements.length;i++) {
+        relate(dest_owners[i],dest_a[i],dest_b[i],replacements[i]);
+    }
+    world.clear_all_locks; world.save;
+    print("SAVED ",consumed.length," source statements -> ",replacements.length," replacements");
+}
+if(action=="init") {
+    print("REJECTED initialization disabled in handoff");
+} else if(action=="subjects") {
+    if(people.has(who)) {
+        Object person=people[who];
+        Ptr Ptr knowledge=person.Knowledge;
+        knowledge.cells((subject,neighbors)=>{
+            bool found=false;
+            Ptr Ptr links=neighbors;
+            links.cells((other,col)=>{Ptr string notes=col; if(notes.length>0) found=true;});
+            if(found) print(subject.label);
+        });
+    } else {print("REJECTED unknown character");}
+} else if(action=="add-subject") {
+    if(subjectname.length==0) {print("REJECTED empty subject label");}
+    else if(things.has(subjectname)) {print("REJECTED existing subject");}
+    else {
+        things.Object(description:detail; state:"";).register(subjectname);
+        world.clear_all_locks; world.save;
+        print("ADDED SUBJECT ",subjectname);
+    }
+} else if((action=="sleep")||(action=="sleep-apply")) {
+    sleep_pass();
+} else if((action=="relate")||(action=="share-relation")) {
+    if(people.has(who)&&world.has(poolname)&&world.has(otherpool)) {
+        ColCol p=world[poolname]; ColCol q=world[otherpool];
+        if(p.has(subjectname)&&q.has(othername)) {
+            Ptr a=p[subjectname]; Ptr b=q[othername];
+            if(action=="relate") {relate(people[who],a,b,detail);}
+            else if(people.has(from)) {share_relation(people[from],people[who],a,b,detail);}
+            else {print("REJECTED unknown speaker");}
+        } else {print("REJECTED unknown subject");}
+    } else {print("REJECTED unknown person or pool");}
+} else if(action=="view") {
+    if(people.has(who)) {view(people[who]);}
+    else {print("REJECTED unknown character");}
+} else if(action=="who-knows") {
+    if(places.has(subjectname)) {
+        Ptr subject=places[subjectname];
+        Object location=subject;
+        print("LOCATION ",location.label," | ",location.description," | ",location.state);
+        people.cells((label,p)=>{
+            Object person=p;
+            Ptr Ptr knowledge=person.Knowledge;
+            if(knowledge.has(subject)) {
+                print(person.name,":");
+                recall_subject(person,subject);
+            } else {print(person.name,": UNKNOWN");}
+        });
+    } else {print("REJECTED unknown location");}
+} else if(action=="truth") {
+    places.cells((label,p)=>{Object loc=p; print("LOCATION ",label," | ",loc.description," | ",loc.state);});
+    things.cells((label,p)=>{Object thing=p; print("THING ",label," | ",thing.description," | ",thing.state);});
+} else if((action=="learn")||(action=="share")||(action=="change")||(action=="recall")) {
+    if(((poolname=="Locations")||(poolname=="Characters"))||(poolname=="Things")) {
+        ColCol pool=world[poolname];
+        if(!pool.has(subjectname)) {print("REJECTED unknown subject");}
+        else {
+            Ptr subject=pool[subjectname];
+            if(action=="change") {
+                if(poolname=="Characters") {print("REJECTED character state change unsupported");}
+                else {Object entity=subject; entity.state=detail; print("CHANGED ",entity.label," | ",entity.state);}
+            } else if(!people.has(who)) {print("REJECTED unknown character");}
+            else if(action=="learn") {learn(people[who],subject,detail);}
+            else if(action=="share") {
+                if(people.has(from)) {share(people[from],people[who],subject,detail);}
+                else {print("REJECTED unknown speaker");}
+            } else {
+                Object person=people[who];
+                print("RECALL ",person.label," / ",subject.label);
+                recall_subject(person,subject);
+            }
+        }
+    } else {print("REJECTED unknown pool");}
+}
+if((action=="change")||(action=="learn")||(action=="share")||(action=="relate")||(action=="share-relation")) {world.clear_all_locks; world.save;}

@@ -68,6 +68,8 @@ ulimit -n 65536 && cmake --build build && ./hazel ./webcorn --port=443 --project
 
 ulimit -n 65536 && cmake --build build && ./hazel ./webcorn --port=8080 --project=web/electionmadness/ --units=4
 
+cmake --build build && ./webcorn --port=443 --project=web/cards/ --units=4
+
 If you don't
 
 ./webcorn
@@ -86,3 +88,5 @@ make
 
 
 rsync -av root@5.161.252.243:~/webcorn/web/electionmadness/ /Users/jacksonconners/VSCode/Webcorn/emclasses2/
+
+rsync -av root@5.161.104.101:~/webcorn/acorn /Users/jacksonconners/VSCode/Webcorn/exprt/

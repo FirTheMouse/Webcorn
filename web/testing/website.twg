@@ -114,7 +114,7 @@ route "" {
                         "height" : "30px";
                         "id" : "expr_input";
                         "onchange" : capture(
-                            string myval ; "this.value"
+                            string myval ; js_capture("this.value")
                         ) {
                             comproot = tokenize_and_assemble(myval);
                             tree_display.reload;
@@ -193,10 +193,9 @@ route "" {
                                             input {
                                                 "value" : to_string(lbp);
                                                 "onchange" : capture(
-                                                    string fid ; js_lit(to_string(id)),
-                                                    string myval ; "this.value"
+                                                    int rid ; id,
+                                                    string myval ; js_capture("this.value")
                                                 ){
-                                                    int rid = stoi(fid);
                                                     set_binding_powers(rid,stoi(myval),utypes["unitdata"]["right_binding_powers"].lookup(rid));
                                                 }
                                                 "text-align" : "center";
@@ -206,10 +205,9 @@ route "" {
                                             input {
                                                 "value" : to_string(rbp);
                                                 "onchange" : capture(
-                                                    string fid ; js_lit(to_string(id)),
-                                                    string myval ; "this.value"
+                                                    int rid ; id,
+                                                    string myval ; js_capture("this.value")
                                                 ){
-                                                    int rid = stoi(fid);
                                                     set_binding_powers(rid,utypes["unitdata"]["left_binding_powers"].lookup(rid),stoi(myval));
                                                 }
                                                 "text-align" : "center";
@@ -227,7 +225,7 @@ route "" {
                         "background-color" : "forestgreen";
                         text "COMPILE" {"color" : "white";}
                         "onclick" : capture(
-                            string myval ; "getel('expr_input').value"
+                            string myval ; js_capture("getel('expr_input').value")
                         ) {
                             comproot = tokenize_and_assemble(myval);
                             tree_display.reload;

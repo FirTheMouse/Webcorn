@@ -1,0 +1,2 @@
+The capture intefrace is outdated, use the Cards project example for the correct use of capture.
+This is not a finished project, its a bit of a mess but it has lots of code so its useful as an example.

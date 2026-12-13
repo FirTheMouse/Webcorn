@@ -1,0 +1,788 @@
+##
+    compile_and_run_local(read_file("web/twigsnap.gld"));
+    register cache_catcher;
+##
+
+string inital_request = unit_label;
+
+global Session session;
+global ColColCol database;
+global ColColCol cache;
+
+int units = 0;
+string arg_units = unit_get_arg("--units=");
+if(arg_units.length!=0) {units = stoi(arg_units);}
+
+global bool has_state = (units==0);
+
+global string project_path;
+string arg_path = unit_get_arg("--project=");
+if(arg_path.length!=0) {project_path = arg_path;}
+
+bool use_caching = true;
+
+if(!has_state) {
+    cry("INVEST:database:data.gsu");
+    cry("INVEST:cache:cache.gsu");
+    if(use_caching) {
+            if(file_exists(project_path+"cache.gsu")) {
+            "cache_catcher" {
+                in htmlemiting {
+                    Value v = ctx.node.value;
+                    Context& myctx = ctx;
+                    if(!is_live(v)) {
+                        v = make_value(#string,ptr_size);
+                        ColCol catchers = cache["Catchers"];
+                        string node_sig = to_string(cast_to(#ptr,myctx.node));
+                        bool has_node_sig;
+                        catchers.try_read_forever_then {
+                            has_node_sig = catchers.has(node_sig);
+                        }
+                        if(has_node_sig) {
+                            catchers.try_read_forever_then {
+                                v.data = catchers[node_sig];
+                            }
+                        } else {
+                            catchers.try_lock_forever_then {
+                                if(!catchers.has(node_sig)) {
+                                    v.data = catchers.add(string,node_sig);
+                                    v.data.clear_lock;
+                                }
+                            }
+                        }
+                        ctx.node.value = v;
+                    }
+                    string signature = children_to_string(myctx);
+                    if(signature.length<1) {signature = "ALL";}
+
+                    bool has_sig;
+                    v.data.try_read_forever_then {
+                        has_sig = v.data.has(signature);
+                    }
+                    if(!has_sig) {
+                        v.data.try_lock_forever_then {
+                            if(!v.data.has(signature)) {
+                                setsidx(v.data,v.data.length);
+                                cache["Storage"].try_lock_forever_then {
+                                    v.data.put(signature,cache["Storage"].add(char));
+                                }
+                                local_subemit("",false,"","");
+                                v.getStr = v.getStr.slice(2,v.getStr.length-3);
+                                v.getStr.clear_lock;
+                            }
+                        }
+                    }
+                    v.data.get(signature).try_read_forever_then {
+                        emit_part(v.data.get(signature));
+                    }
+                }
+            }
+        } else {
+            print(yellow("No cache.gsu was found for this project, caching is disabled"));
+        }
+    } else {
+        "cache_catcher" {
+            in resolving {
+                ctx.node.value = make_value(#string,ptr_size);
+            }   
+            in htmlemiting {
+                Value v = ctx.node.value;         
+                local_subemit("",false,"","");
+                v.getStr = v.getStr.slice(2,v.getStr.length-3);
+                emit_part(v.getStr);
+            }
+        }
+    }
+}
+
+global int guest_counter = 0;
+bool allow_guests = !unit_has_arg("--private");
+bool tracking_enabled = unit_has_arg("--track");
+bool debug_mode = unit_has_arg("--debug");
+global string redirected_from = "";
+global bool auto_log; auto_log = debug_mode;
+
+global int log_verbosity = 0;
+string arg_verbosity = unit_get_arg("--verbosity=");
+if(arg_verbosity.length!=0) {log_verbosity = stoi(arg_verbosity);}
+
+global string current_request = "";
+global string response = "";
+
+
+
+Ptr bool file_whitelist;
+string twigpath = "";
+string arg_twigcode = unit_get_arg("--twigcode=");
+if(arg_twigcode.length!=0) {
+    twigpath = arg_twigcode;
+} else if(project_path.length>0) {
+    string potential = project_path+"website.twg";
+    if(file_exists(potential)) {
+        twigpath = potential;
+    }
+}
+string arg_whitelist = unit_get_arg("--files=");
+if(arg_whitelist.length!=0) {
+    Ptr string files = split_str(arg_whitelist,",");
+    for(int i=0;i<files.length;i++) {
+        file_whitelist.put(files.get(i),true);
+    }
+} else if(project_path.length>0) {
+    string potential = project_path+"files";
+    if(file_exists(potential)) {
+        file_whitelist.put(potential,true);
+    }
+}
+
+string arg_scriptcode = unit_get_arg("--script=");
+if(arg_scriptcode.length!=0) {
+    Node scriptroot = compile(read_file(arg_scriptcode));
+    execut scriptroot;
+} else if(project_path.length>0) {
+    string potential_scriptpath = project_path+"script.gld";
+    if(file_exists(potential_scriptpath)) {
+        Node scriptroot = compile(read_file(potential_scriptpath));
+        execut scriptroot;
+    }
+}
+
+global int cfd = 0;
+global func ws_disconnect_function = deadptr;
+global func ws_post_function = deadptr;
+
+if(log_verbosity>2) {print("Compiling"); tstart("twig_compile");}
+Node twig = compile(read_file(twigpath));
+if(log_verbosity>2) {print("Compiled in: ",tstop("twig_compile"));}
+
+page = twig.children.get(0);
+
+ColCol param_store = utypes.add("ParamStore");
+
+
+// if(unit_has_arg("--compact")) {
+//     strip_compiled_unit;
+// }
+
+// print("Dumping full unit");
+//     tstart("dumping");
+// dump_unit(true);
+//     print("Dumped in: ",tstop("dumping"));
+
+//print(unit_info);
+
+int fd = unit_index;
+while(0<1) {
+    if(has_state) {
+        cfd = unit_index;
+    } else {
+        cfd = accept(fd);
+    }
+    if(cfd>0) {
+        if(log_verbosity>0) {tstart("request_timer");}
+        string req = "";
+        if(has_state) {
+            req = unit_label;
+            if(inital_request.length>0) {
+                req = inital_request;
+                inital_request = "";
+            }
+        } else {
+            req = read(cfd);
+        }
+
+        string method = "";
+        string response_body = "";
+
+        if(is_websocket(req)) {
+            if(websocket_accept(cfd, req)) {
+                if(log_verbosity>0) {print("Unit ",unit_uid," recived a webcorn request ",cfd);}
+                while(0<1) {
+                    req = websocket_read(cfd);
+                    current_request = req;
+                    if(req.length==0) {
+                        if(is_live(ws_disconnect_function)) {
+                            ws_disconnect_function();
+                            ws_disconnect_function = deadptr;
+                            ws_post_function = deadptr;
+                        }
+                        break;
+                    }
+                    int first_space_at = req.find(" ");
+                    string method = req.substr(0,first_space_at);
+                    string src = req.substr(first_space_at+1);
+
+                    request_path = src;
+                    request_arg = "";
+                    response_body = "";
+                    ctx_source = "";
+
+                    if(method=="POST") {
+                        if(is_live(ws_post_function)) {
+                            ws_post_function();
+                        }
+                        websocket_write(cfd, ctx_source);
+                    }
+
+                    if(method=="GET") {
+                        int arg_at = request_path.find("?");
+                        if(arg_at>=0) {
+                            request_arg = request_path.substr(arg_at+1);
+                            request_path = request_path.substr(0,arg_at);
+                        }
+                        page = route_search(twig);
+                        if(is_live(page)) {
+                            rout(page);
+                        }   
+                        if(!is_live(page)) {
+                            continue;
+                        }
+                        ctx_source = "";  
+                        htmlemit page;
+                        response_body.append(ctx_source);
+                        websocket_write(cfd,response_body);
+                    }                        
+                    if(method=="RUN") {
+                        if(src.length==0) {
+                            print("Recived a blank run request");
+                        } else {
+                            if(log_verbosity>1) {print("Websocket running:\n",src);}
+                            Ptr string args = split_str(src,"@");
+                            ctx_source = "go";
+                            if(args.length>0) {
+                                string ptrstring = args.get(0);      
+                                Ptr pointer = string_to_Ptr(ptrstring);  
+                                cast_to_Ptr(twig).adopt(pointer);
+                                if(is_live(pointer)) {
+                                    Node root = cast_to_Node(pointer);
+                                    if(args.length>1) {
+                                        Node& argchildref = root.children.get(0);
+                                        Ptr argchild = &argchildref;
+                                        for(int a=1;a<args.length;a++) {
+                                            string arg = unescape_html(args[a]);
+                                            Node arg_n = *argchild;
+                                            bool please_dont_inc_argchild_if_var = false;
+                                            if(arg_n.type==label_to_type("EQUALS")){arg_n=arg_n.children.get(0); please_dont_inc_argchild_if_var = true;}
+                                            Ptr dptr = arg_n.value.data;
+
+                                            int typentag = arg_n.value.type;
+                                            string typen = L#typentag;
+                                            if(arg=="[VAR]") {
+                                                a++;
+                                                if(!please_dont_inc_argchild_if_var) {setsidx(argchild,getsidx(argchild)+1);}
+                                                arg = unescape_html(args[a]);
+                                            }  
+
+                                            int delimat = arg.find(':');
+                                            if(delimat>=0) {
+                                                string incoming_typen = arg.substr(0,delimat);
+                                                if(typen!=incoming_typen) {
+                                                    typen = incoming_typen;
+                                                    typentag = label_to_type(typen);
+                                                    arg_n.value.retype(typentag);
+                                                    dptr = arg_n.value.data;
+                                                }
+                                                arg = arg.substr(delimat+1);
+                                            }
+                                            
+                                            if(typen=="string") {
+                                                *dptr = arg;
+                                            } else if(typen=="int") {
+                                                *dptr = stoi(arg);
+                                            } else if(is_type_immutable_YAPA(typentag)){
+                                                *dptr = retrive_ptr(arg);
+                                            } else {
+                                                arg = "*retrive_ptr('"+capture_ptr(dptr)+"') = "+arg;
+                                                compile_and_run_local(arg);
+                                            }
+                                            setsidx(argchild,getsidx(argchild)+1);
+                                        }
+                                    }
+                                    ctx_source = "go";
+                                    if(log_verbosity>1) {tstart("executing_run_root");}
+                                    execut root;
+                                    if(log_verbosity>1) {print("Time: ",tstop("executing_run_root"));}
+                                    src = ctx_source;
+                                    if(src=="RELOAD") {
+                                        ctx_source = "";
+                                        htmlemit page;
+                                        response_body = ctx_source;
+                                    } else if(src.length>0) {
+                                        response_body = src;
+                                    }
+                                    websocket_write(cfd, response_body);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            close(cfd);
+            if(log_verbosity>0) {print("Unit ",unit_uid," closed websocket after ",tstop("request_timer"));}
+            continue;
+        }
+
+        current_request = req;
+        response = "";
+
+        string current_session_token = get_cookie(req,"session");        
+
+        //print("Req:\n",req);
+
+        if(req.find("\r\n")<0) {
+            if(log_verbosity>1) {tstop("request_timer");}
+            response = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n";
+            write(cfd, response);
+            close(cfd);
+            unit_setindex(0);
+            cfd = 0;
+            continue;
+        }
+        string first_line = req.substr(0, req.find("\r\n"));
+        method = first_line.substr(0, first_line.find(" "));
+
+        // if(has_state&&method=="SERVE") {
+        //     to_serve = first_line.slice(first_line.find(" ")+1, first_line.length);
+        // } else if(unslashpath.find(".")>0) {
+        //     string strip_to_directory = "";
+        //     for(int i=unslashpath.length-1;i>0;i=i-1)  {
+        //         if(unslashpath.slice(i-1,i)=="/") {strip_to_directory = unslashpath.slice(0,i-1); i=0;}
+        //     }
+        //     if(strip_to_directory.length>0 && file_whitelist.has(strip_to_directory)) {
+        //         to_serve = unslashpath;
+        //     }
+        // }
+        // print("TSERV: ",to_serve);
+        // if(to_serve.length>0){
+        //     string mime = "application/octet-stream";
+        //     if(to_serve.find(".png") > 0)  {mime = "image/png";}
+        //     if(to_serve.find(".jpg") > 0)  {mime = "image/jpeg";}
+        //     if(to_serve.find(".webp") > 0) {mime = "image/webp";}
+        //     if(to_serve.find(".js") > 0)   {mime = "application/javascript";}
+        //     if(to_serve.find(".css") > 0)  {mime = "text/css";}
+
+        //     string info = read_file(to_serve);
+        //     response = "HTTP/1.1 200 OK\r\n"
+        //                     + "Content-Type: " + mime + "\r\n"
+        //                     + "Content-Length: " + to_string(info.length) + "\r\n"
+        //                     + "\r\n";
+        //     response += info;
+        //     write(cfd, response);
+        //     close(cfd);
+        //     if(log_verbosity>1) {tstop("request_timer");}
+        //     print("Unit ", unit_uid, " completed file request ", cfd, " in ", tstop("request_timer"));
+        //     unit_setindex(0);
+        //     cfd = 0;
+        //     continue;
+        // }
+        
+        string slashpath = first_line.slice(" ", 0, 1);
+        string unslashpath = slashpath.substr(1,slashpath.length-1); //Strip the slash
+
+        if(tracking_enabled) {
+            string cip = ip_of(cfd);
+            ColCol tracking = database["Tracking"];
+            string current_trid_token = get_cookie(req,"trid");
+            Ptr trail = deadptr;
+            tracking.try_read_forever_then {
+                if(tracking.has(cip)) {
+                    trail = tracking.get(cip);
+                }
+            }
+            if(!is_live(trail)) {
+                tracking.try_lock_forever_then {
+                    if(tracking.has(cip)) {
+                        trail = tracking.get(cip); 
+                    } else {
+                        trail = tracking.add(cip,string);
+                        trail.clear_lock;
+                    }
+                }
+            }
+            if(current_trid_token.length==0) {
+                int tr_index = 0;
+                trail.try_lock_forever_then {
+                    trail.index(trail.index+1);
+                    tr_index = trail.index;
+                }
+                response.append("HTTP/1.1 200 OK\r\n");
+                response.append("Content-Type: text/html\r\n");
+                current_trid_token = to_string(tr_index);
+                response.append("Set-Cookie: trid="+current_trid_token+"; path=/; SameSite=Lax; Max-Age=86400\r\n");
+            }
+            ColCol TrackingStore = database["TrackingStore"];
+            Ptr store_ptr = deadptr;
+            TrackingStore.try_lock_forever_then {
+                store_ptr = database["TrackingStore"].add(char);
+                cast_to(#string,store_ptr) =  method+" "+slashpath;
+            }
+            trail.try_lock_forever_then {
+                trail[current_trid_token+": "+unit_precise_timestamp] = store_ptr;
+            }
+        }
+        
+        if(slashpath=="/.well-known/appspecific/com.chrome.devtools.json") {
+            if(log_verbosity>1) {tstop("request_timer");}
+            response = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n";
+            write(cfd, response);
+            close(cfd);
+            unit_setindex(0);
+            cfd = 0;
+            continue;
+        }
+
+        if(unslashpath.find(".")>0) {
+            string strip_to_directory = "";
+            for(int i=unslashpath.length-1;i>0;i=i-1)  {
+                if(unslashpath.slice(i-1,i)=="/") {strip_to_directory = unslashpath.slice(0,i-1); i=0;}
+            }
+            if(strip_to_directory.length>0 && file_whitelist.has(strip_to_directory)) {
+                string to_serve = unslashpath;
+
+                string mime = "application/octet-stream";
+                if(to_serve.find(".png") > 0)  {mime = "image/png";}
+                if(to_serve.find(".jpg") > 0)  {mime = "image/jpeg";}
+                if(to_serve.find(".webp") > 0) {mime = "image/webp";}
+                if(to_serve.find(".js") > 0)   {mime = "application/javascript";}
+                if(to_serve.find(".css") > 0)  {mime = "text/css";}
+
+                string info = read_file(to_serve);
+                response = "HTTP/1.1 200 OK\r\n"
+                                + "Content-Type: " + mime + "\r\n"
+                                + "Content-Length: " + to_string(info.length) + "\r\n"
+                                + "\r\n";
+                response += info;
+                write(cfd, response);
+                close(cfd);
+                if(log_verbosity>1) {tstop("request_timer");}
+                //print("Unit ", unit_uid, " completed file request ", cfd, " in ", tstop("request_timer"));
+                unit_setindex(0);
+                cfd = 0;
+                continue;
+            }
+            if(log_verbosity>1) {tstop("request_timer");}
+            response = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n";
+            write(cfd, response);
+            close(cfd);
+            unit_setindex(0);
+            cfd = 0;
+            continue;
+        }
+
+        if(log_verbosity>0) {print("Unit ",unit_uid," recived request ",cfd);}
+        if(log_verbosity>1) {print("Method: ",method);}
+        if(log_verbosity>1) {print("Path: ",slashpath);}
+
+        bool should_emit_page = true;
+
+        if(has_state&&(session.username.length==0)) {
+            if(allow_guests) {
+                string new_guest_id = "guest_"+to_string(unit_uid)+"-"+to_string(guest_counter++);
+                cry("SESSION:"+new_guest_id);
+                string session_token = unit_label;
+
+                response.append("HTTP/1.1 200 OK\r\n");
+                response.append("Content-Type: text/html\r\n");
+                string cooked = "Set-Cookie: session="+session_token+"; Path=/\r\n";
+                response.append(cooked);
+                
+                string do_str = "document.cookie = 'session="+session_token+"; path=/';";
+                ctx_source = "";
+                emit_block {
+                    script js_do(do_str);
+                }
+                response_body.append(ctx_source);
+            } else {
+                if(slashpath!="/login") {
+                    redirected_from = slashpath;
+                    ctx_source = "";
+                    emit_block {
+                        script js_do("window.location.href = '/login';");
+                    }
+                    response_body.append(ctx_source);
+                    should_emit_page = false;
+                }
+            }
+        }
+
+        if(should_emit_page) {
+            if(unslashpath.length==0) {
+                unslashpath = "root_path"; //For routing
+            } else if(unslashpath=="favicon.ico") {
+                unslashpath = "root_path"; //For routing
+            }
+
+            if(method=="RESET") {
+                print("Recompiled webrunner");
+                twig = compile(read_file(twigpath));
+                page = twig.children.get(0);
+                method="GET";
+            }   
+
+
+
+            request_path = slashpath;
+            request_arg = "";
+            int arg_at = request_path.find("?");
+            if(arg_at>=0) {
+                request_arg = request_path.substr(arg_at+1);
+                request_path = request_path.substr(0,arg_at);
+            }
+            string pure_request_path = request_path;
+
+            //Disabled for now because from_string has a memory leak fixed by the 0.7.6 prototype which I don't have ready for deployment yet
+            // if(is_live(params)) {
+            //     params.recycle;
+            // } else {
+            //     params = param_store.add(Ptr);
+            // }
+            // Ptr string req_args = split_str(request_arg,"@");
+            // string req_label = "";
+            // req_args.do(argy => {
+            //     if(req_label.length>0) {
+            //         params[req_label] = from_string(argy);
+            //         req_label = "";
+            //     } else {
+            //         req_label = argy;
+            //     }
+            // });
+            
+            page = route_search(twig);
+            
+            if(is_live(page)) {
+                rout(page);
+            }   
+
+            if(!is_live(page)) {
+                response = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n";
+                write(cfd, response);
+                close(cfd);
+                unit_setindex(0);
+                //print("Unit ",unit_uid," returned 404 from: ",pure_request_path," took ",tstop("request_timer"));
+                cfd = 0;
+                continue;
+            }
+
+            if(method=="GET") {
+                ctx_source = "";   
+                //uscw;             
+                htmlemit page;
+                //urcw;
+                response_body.append(ctx_source);
+            }
+
+            if(method=="POST") {
+                int body_start = req.find("\r\n\r\n");
+                if(body_start>=0) {
+                    string src = req.slice(body_start+4,req.length);
+                    ctx_source = src;
+                    post page;
+                    response.append(ctx_source);
+                }
+            }
+
+            if(method=="FRAG") {
+                int body_start = req.find("\r\n\r\n");
+                if(body_start>=0) {
+                    string src = req.slice(body_start+4,req.length);
+                    ctx_source = src;
+                    frag page;
+                    response_body.append(ctx_source);
+                }
+            }
+
+            if(method=="JSRELOAD") {
+                int body_start = req.find("\r\n\r\n");
+                if(body_start>=0) {
+                    string reload_target = req.slice(body_start+4,req.length);
+                    Ptr nodeptr = retrive_ptr(reload_target);
+                    if(is_live(nodeptr)) {
+                        emit_reload(ctx,cast_to(#node,nodeptr));
+                    }
+                    response_body.append(ctx_source);
+                }
+            }
+
+            if(method=="RUN") {
+                int body_start = req.find("\r\n\r\n");
+                if(body_start>=0) {
+                    string src = req.slice(body_start+4,req.length);
+                    if(src.length==0) {
+                        print("Recived a blank run request");
+                    } else {
+                        if(log_verbosity>1) {print("Running:\n",src);}
+
+                        Ptr string args = split_str(src,"@");
+                        ctx_source = "go";
+                        if(args.length>0) {
+                            string ptrstring = args.get(0);  
+                            Ptr pointer = string_to_Ptr(ptrstring); 
+                            cast_to_Ptr(twig).adopt(pointer);
+                            if(unslashpath=="login") {
+                                bool is_valid_run = false;
+                                Node pnode = cast_to_Node(pointer);
+                                while(is_live(pnode)) {
+                                    if(pnode.name=="login") {is_valid_run = true; break;}
+                                    pnode = pnode.climb;
+                                }
+                                if(!is_valid_run) {
+                                    response = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n";
+                                    write(cfd, response);
+                                    close(cfd);
+                                    print("Unit ",unit_uid," attempted to run an unauthorized function from the login page: ",ptrstring," took ",tstop("request_timer"));
+                                    unit_setindex(0);
+                                    cfd = 0;
+                                    continue;
+                                }
+                            }
+                          
+                            if(is_live(pointer)) {
+                                Node root = cast_to_Node(pointer);
+                                int rootclen = root.children.length;
+
+
+                                if(args.length>1) {
+
+                                    Node& argchildref = root.children.get(0);
+                                    Ptr argchild = &argchildref;
+                                    if(true) {
+                                    for(int a=1;a<args.length;a++) {
+                                        string arg = unescape_html(args[a]);
+                                        if(getsidx(argchild)>=root.children.length) {
+                                            print(red("Argchild out of bounds!"));
+                                            continue;
+                                        }
+                                        Node arg_n = *argchild;
+                                        bool please_dont_inc_argchild_if_var = false;
+                                        if(arg_n.type==label_to_type("EQUALS")){arg_n=arg_n.children.get(0); please_dont_inc_argchild_if_var = true;}
+                                        Ptr dptr = arg_n.value.data;
+
+                                        int typentag = arg_n.value.type;
+                                        string typen = L#typentag;
+                                        if(arg=="[VAR]") {
+                                            a++;
+                                            if(!please_dont_inc_argchild_if_var) {setsidx(argchild,getsidx(argchild)+1);}
+                                            arg = unescape_html(args[a]);
+                                        }  
+
+                                        int delimat = arg.find(':');
+                                        if(delimat>=0) {
+                                            string incoming_typen = arg.substr(0,delimat);
+                                            if(typen!=incoming_typen) {
+                                                typen = incoming_typen;
+                                                typentag = label_to_type(typen);
+                                                arg_n.value.retype(typentag);
+                                                dptr = arg_n.value.data;
+                                            }
+                                            arg = arg.substr(delimat+1);
+                                        }
+                                        
+                                        if(typen=="string") {
+                                            *dptr = arg;
+                                        } else if(typen=="int") {
+                                            *dptr = stoi(arg);
+                                        } else if(is_type_immutable_YAPA(typentag)){
+                                            *dptr = retrive_ptr(arg);
+                                        } else {
+                                            arg = "*retrive_ptr('"+capture_ptr(dptr)+"') = "+arg;
+                                            compile_and_run_local(arg);
+                                        }
+                                        setsidx(argchild,getsidx(argchild)+1);
+                                    }
+                                    }
+                                }
+
+                                // if(args.length>1) {
+                                //     for(int a=1;(a+1)<args.length;a++) {
+                                //         if(args.get(a)=="[VAR]") {
+                                //             string escapedarg = escape_html(args.get(a+1));
+                                //             int aback = a-1;
+                                //             if(rootclen>aback) {
+                                //                 root.children.get(aback).value.getStr = escapedarg;
+                                //             } else {
+                                //                 print(red("arg ",a," is out of bounds (",rootclen,") for capture at ",src," some arg includes @ it should not"));
+                                //             }
+                                //         }
+                                //     }
+                                // }
+
+                                if(log_verbosity>1) {tstart("executing_run_root");}
+                                ctx_source = "go";
+                                //uscw;
+                                execut root;
+                                //urcw;
+                                if(log_verbosity>1) {print("Time: ",tstop("executing_run_root"));}
+
+                                src = ctx_source;
+                                if(src=="RELOAD") {
+                                    ctx_source = "";
+                                    htmlemit page;
+                                    response_body = ctx_source;
+                                } else if(src.length>0) {
+                                    response_body = src;
+                                }
+
+                                bool should_emit_params = false;
+                                // params.cells((k,v,indx) => {
+                                //     if(indx==0) {
+                                //         should_emit_params = true;
+                                //         pure_request_path.append("?"+to_string(k)+"&AT"+to_string(v));
+                                //     } else {
+                                //         pure_request_path.append("&AT"+to_string(k)+"&AT"+to_string(v));
+                                //     }
+                                // });
+                                // if(should_emit_params) {
+                                //     response_body.append("@RUN history.pushState(null,'',"+js_lit(pure_request_path)+");");    
+                                // }  
+                            }
+                        }
+                    }
+                }
+            } 
+            // else {
+            //     params.cells((k,v,indx) => {
+            //         if(indx==0) {
+            //             pure_request_path.append("?"+to_string(k)+"@"+to_string(v));
+            //         } else {
+            //             pure_request_path.append("@"+to_string(k)+"@"+to_string(v));
+            //         }
+            //     });
+            //     response_body.append("<script>history.replaceState(null,'',"+js_lit(pure_request_path)+");</script>");
+            // }
+        }
+
+        if(response.length==0) {
+            response.append("HTTP/1.1 200 OK\r\n");
+            response.append("Content-Type: text/html\r\n");
+        }
+        response.append("Connection: close\r\n");
+        response.append("Content-Length: ");
+        response.append(to_string(response_body.length));
+        response.append("\r\n\r\n");
+        response.append(response_body);
+        if(log_verbosity>1) {print("Responding to ",cfd," with: ",response.length," chars");}
+        write(cfd,response); 
+        //print("RESPONSE\n",response);
+        close(cfd);
+
+        if(log_verbosity>0) {print("Unit ",unit_uid," completed request ",cfd," in ",tstop("request_timer"));}
+        unit_setindex(0);
+        cfd = 0;
+    } else {
+        thread_sleep;
+    }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+

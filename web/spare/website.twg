@@ -1,0 +1,218 @@
+##
+    global string library_action(string action,string title,string borrower) {
+        Ptr books = database["Library"]["Books"];
+        string result = "";
+
+        database.try_lock_forever_then {
+            if(action=="add") {
+                if(title.length==0) {
+                    result = "Enter a title.";
+                } else if(books.has(title)) {
+                    result = "Book already exists.";
+                } else {
+                    books.put(title,TObject(Borrower:"",Loans:0));
+                    database.save;
+                    result = "Added "+title;
+                }
+            } else if(!books.has(title)) {
+                result = "Book not found.";
+            } else {
+                Object book = books[title];
+
+                if(action=="borrow") {
+                    if(book.Borrower!="") {
+                        result = "Already borrowed.";
+                    } else if(borrower.length==0) {
+                        result = "Enter your name.";
+                    } else {
+                        book.Borrower = borrower;
+                        book.Loans++;
+                        database.save;
+                        result = "Borrowed "+title;
+                    }
+                } else if(action=="return") {
+                    if(book.Borrower=="") {
+                        result = "Already available.";
+                    } else {
+                        book.Borrower = "";
+                        database.save;
+                        result = "Returned "+title;
+                    }
+                }
+            }
+        }
+        return result;
+    }
+##
+
+inlined button_theme {
+    "padding" : "8px 14px";
+    "border" : "none";
+    "border-radius" : "5px";
+    "background-color" : "#315e49";
+    "color" : "white";
+    "cursor" : "pointer";
+}
+
+route "" {
+    script read_file("web/webcorn.js");
+
+    style "
+        body {
+            font-family: system-ui, sans-serif;
+            background: #f3efe6;
+            color: #302e29;
+        }
+        input {
+            padding: 8px;
+            border: 1px solid #aaa;
+            border-radius: 5px;
+        }
+        p { margin: 5px 0; }
+    ";
+
+    div {
+        "max-width" : "760px";
+        "margin" : "40px auto";
+        "padding" : "20px";
+
+        text "The Library" {
+            "font-size" : "2rem";
+            "font-weight" : "700";
+        }
+
+        div {
+            "display" : "flex";
+            "gap" : "8px";
+            "margin" : "16px 0";
+
+            input {
+                "id" : "book_title";
+                "placeholder" : "Book title";
+                "flex" : "1";
+            }
+
+            button {
+                button_theme;
+                text "Add book";
+
+                "onclick" : capture(
+                    string title ; js_capture("getel('book_title').value")
+                ){
+                    string msg = library_action("add",title,"");
+                    inventory.reload;
+                    emit_js("getel('status').textContent = "+js_lit(msg));
+                }
+            }
+        }
+
+        input {
+            "id" : "borrower_name";
+            "placeholder" : "Your name";
+        }
+
+        div {
+            "id" : "status";
+            "padding" : "12px 0";
+            "min-height" : "24px";
+        }
+
+        div inventory {
+            Ptr books = database["Library"]["Books"];
+
+            database.try_read_forever_then {
+                text to_string(books.length," books in the library");
+
+                books.cells((k,v)=>{
+                    Object book = v;
+                    string title = k;
+                    bool available = book.Borrower=="";
+
+                    div {
+                        "display" : "flex";
+                        "align-items" : "center";
+                        "gap" : "12px";
+                        "padding" : "16px";
+                        "margin" : "8px 0";
+                        "background-color" : "white";
+                        "border-radius" : "8px";
+
+                        div {
+                            "flex" : "1";
+
+                            text title {
+                                "font-size" : "1.1rem";
+                                "font-weight" : "600";
+                            }
+
+                            if(available) {
+                                text "Available" {
+                                    "color" : "forestgreen";
+                                }
+                            } else {
+                                text "Borrowed by "+book.Borrower {
+                                    "color" : "firebrick";
+                                }
+                            }
+
+                            text to_string("Loans: ",book.Loans) {
+                                "font-size" : "0.8rem";
+                                "color" : "#777";
+                            }
+                        }
+
+                        string action = "borrow";
+                        string button_label = "Borrow";
+
+                        if(!available) {
+                            action = "return";
+                            button_label = "Return";
+                        }
+
+                        button {
+                            button_theme;
+
+                            if(!available) {
+                                "background-color" : "#956a35";
+                            }
+
+                            text button_label;
+
+                            "onclick" : capture(
+                                title,
+                                action,
+                                string borrower ; js_capture("getel('borrower_name').value")
+                            ){
+                                string msg = library_action(
+                                    action,title,borrower
+                                );
+                                inventory.reload;
+                                emit_js(
+                                    "getel('status').textContent = "
+                                    +js_lit(msg)
+                                );
+                            }
+                        }
+                    }
+                });
+            }
+        }
+
+        button {
+            button_theme;
+            text "Refresh";
+            "onclick" : capture(){
+                inventory.reload;
+            }
+        }
+    }
+}
+
+
+
+
+
+
+
+
+

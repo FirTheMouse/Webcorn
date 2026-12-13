@@ -1,3 +1,9 @@
+
+CHECK NEW REMOVE CHANGES!!!
+NEED TO MAKE SURE MAKE_WEAK ON ALL PTRS BEFORE PUSHING INTO SOMETHING THAT MAY INVOLVE REMOVEAL
+SINCE REMOVE NOW RECYCLES!
+
+
 ##
     global string golden_color = " #dea426";
     global string golden_color_L1 = "rgb(235, 175, 47)";
@@ -85,6 +91,31 @@ inlined skeleton_pulse {
     "animation" : "skeleton_pulse 1.5s infinite";
 }
 
+inlined popup_background_theme {
+    "position" : "fixed";
+    "top" : "0";
+    "left" : "0";
+    "width" : "100%";
+    "height" : "100%";
+    "background-color" : "rgba(0,0,0,0.4)";
+    "z-index" : "1000";
+    "display" : "flex";
+    "justify-content" : "center";
+    "align-items" : "center";
+    "onclick" : "event.stopPropagation();";
+}
+inlined popup_panel_theme {
+    "background-color" : "white";
+    "border-radius" : "12px";
+    "padding" : "24px";
+    "display" : "flex";
+    "flex-direction" : "column";
+    "gap" : "16px";
+    "align-items" : "center";
+    "box-shadow" : "0 8px 32px rgba(0,0,0,0.2)";
+    "onclick" : "event.stopPropagation();";
+}
+
 void standard_header {
     html '<meta name="viewport" content="width=device-width, initial-scale=1">';
 
@@ -148,7 +179,7 @@ void standard_header {
                 if(is_live(world)) {
                     world_cache.try_lock_forever_then { 
                         if(!world_cache.has(worldcode)) {
-                            world_cache.put(worldcode, world); 
+                            world_cache.put(worldcode, cast_to(#ptr,world)); 
                         }
                     }
                 }
@@ -175,7 +206,7 @@ void standard_header {
             if(is_live(class)) {
                 class_cache.try_lock_forever_then { 
                     if(!class_cache.has(classcode)) {
-                        class_cache.put(classcode, class); 
+                        class_cache.put(classcode, cast_to(#ptr,class)); 
                     }
                 }
             }
@@ -445,9 +476,9 @@ route login {
                                                     if(request_arg=="reg") {
                                                         text "Register" {"margin" : "5px"; "font-size" : "0.8rem"; "color" : "ghostwhite"; text_theme;}
                                                         "onclick" : capture(
-                                                            string given_username ; "clean_ats(getel('username').value)",
-                                                            string given_password ; "clean_ats(getel('password').value)",
-                                                            string req_arg ; js_lit(request_arg),
+                                                            string given_username ; js_capture("clean_ats(getel('username').value)"),
+                                                            string given_password ; js_capture("clean_ats(getel('password').value)"),
+                                                            string req_arg ; request_arg,
                                                             js_do("apply_theme(this,"+js_lit(skeleton_pulse.emit)+");")
                                                         ) {
                                                             sync_user;
@@ -496,9 +527,9 @@ route login {
                                                     } else {
                                                         text "Login" {"margin" : "5px"; "font-size" : "0.8rem"; "color" : "ghostwhite"; text_theme;}
                                                         "onclick" : capture(
-                                                            string given_username ; "clean_ats(getel('username').value)",
-                                                            string given_password ; "clean_ats(getel('password').value)",
-                                                            string req_arg ; js_lit(request_arg),
+                                                            string given_username ; js_capture("clean_ats(getel('username').value)"),
+                                                            string given_password ; js_capture("clean_ats(getel('password').value)"),
+                                                            string req_arg ; request_arg,
                                                             js_do("apply_theme(this,"+js_lit(skeleton_pulse.emit)+");")
                                                         ) {
                                                             sync_user;
@@ -647,8 +678,8 @@ route login {
                                     "background-color" : "darkgray";
                                     text "join" {"margin" : "5px"; "color" : "white"; text_theme;}
                                     "onclick" : capture(
-                                        string newclasscode ; "getel('class_select_input').value",
-                                        string oldclasscode ; js_lit(classcode_cookie),
+                                        string newclasscode ; js_capture("getel('class_select_input').value"),
+                                        string oldclasscode ; classcode_cookie,
                                         js_do("apply_theme(this,"+js_lit(skeleton_pulse.emit)+");")
                                     ){
                                         sync_class(newclasscode);
@@ -736,7 +767,7 @@ route "" {
             standard_button_theme;
             text "Start Game";
             "onclick" : capture(
-                string worldname ; "getel('startgame_input').value"
+                string worldname ; js_capture("getel('startgame_input').value")
             ){
                 sync_with_database;
                 ColCol database_worldpool = database["Worlds"];
@@ -767,6 +798,8 @@ route "" {
                             ColCol newworld_common = newworld.add("Common");
                                 newworld_common.add(Ptr,"Sessions");
                                 newworld_common.add(int,"CFDs");
+                                newworld_common.add(int,"Numbers");
+                                newworld_common.add(Ptr,"Boards");
                         newworld.clear_all_locks;
                         newworld.save;
 
@@ -809,21 +842,376 @@ inlined content_conforming_input {
 
 ##
     global Ptr sigils = [
-        "Flight": TObject(
+        "Burning": TObject(
+            Kind: "Special";
+            Power: "Special";
+            Desc: "this creature takes 1 damage before combat on it's turn, creatures with explosive that gain the burning condition are instantly destroyed";
+        );
+        "Wounded": TObject(
+            Kind: "Special";
+            Power: "Special";
+            Desc: "When this creature attacks after it does damage it takes damage equal to its wounded value then reduces it by 1, this triggers multiple times for creatures that attack multiple times in the same turn";
+        );
+        "Temple": TObject(
+            Kind: "Special";
+            Power: "Special";
+            Desc: "This card is played in your backline when it can't attack and taps for devotion. If a creature attacks the space in front of it directly it can choose to either target the temple or the player.";
+        );
+
+        "Kamikaze": TObject(
+            Kind: "Offense";
+            Power: "Detrimental";
+            Desc: "After this creature attacks, it is destroyed if this creature has 0 attack. It is destroyed after it's attack phase";
+        );
+        "Prejudice": TObject(
             Kind: "Offense";
             Power: "Weak";
+            Desc: "This sigil will have a listed tribe, when opposing the listed tribe this creature gets +1 attack.";
+        );
+        "Explosive": TObject(
+            Kind: "Offense";
+            Power: "Weak";
+            Desc: "When killed this creature does 10 damage in the opposing space and the space to its left and right. This damage only occurs in occupied spaces and cannot damage players";
+        );
+        "Harvester": TObject(
+            Kind: "Offense";
+            Power: "Weak";
+            Desc: "When this creature kills a creature you get its bones instead.";
+        );
+        "Opener": TObject(
+            Kind: "Offense";
+            Power: "Weak";
+            Desc: "When played this creature gets +1 attack until next turn";
+        );
+        "Rampager": TObject(
+            Kind: "Offense";
+            Power: "Weak";
+            Desc: "When this creature attacks it also attacks the space to its left and right on your side This damage only occurs in occupied spaces and cannot damage players";
+        );
+        "Bifurcated Strike": TObject(
+            Kind: "Offense";
+            Power: "Moderate";
+            Desc: "This creature attacks the opposing spaces to the left and right of it when it attacks";
+        );
+        "Flight": TObject(
+            Kind: "Offense";
+            Power: "Moderate";
             Desc: "This creature attacks the opponent directly when it attacks.";
+        );
+        "Ignition": TObject(
+            Kind: "Offense";
+            Power: "Moderate";
+            Desc: "When this creature destroys another creature it ignites the space of the creature it destroyed, giving the next creature that enters that space the burning sigil.";
+        );
+        "Vital Strike 1": TObject(
+            Kind: "Offense";
+            Power: "Moderate";
+            Desc: "When this creature damages a creature the target increases it's wounded by 1";
+        );
+        "Quick Strike": TObject(
+            Kind: "Offense";
+            Power: "Moderate";
+            Desc: "When a creature enters the space opposing this creature this creature attacks the space opposing it, treating its attack as 1 for the attack.";
+        );
+        "Tribal Chief": TObject(
+            Kind: "Offense";
+            Power: "Moderate";
+            Desc: "This creature give adjacent creatures you control of it's tribe +1 attack";
         );
         "Double Strike": TObject(
             Kind: "Offense";
             Power: "Powerful";
             Desc: "This creature attacks the space opposing it an additional time.";
         );
+        "Poisonous": TObject(
+            Kind: "Offense";
+            Power: "Powerful";
+            Desc: "When this creature damages another creature it kills it.";
+        );
+        "Tribal Warrior": TObject(
+            Kind: "Offense";
+            Power: "Powerful";
+            Desc: "This creature gets +1 attack for each creature under your control that shares a tribe with it.";
+        );
+        "Leader": TObject(
+            Kind: "Offense";
+            Power: "Powerful";
+            Desc: "This creature give adjacent creatures you control +1 attack";
+        );
+        "Blood Lust": TObject(
+            Kind: "Offense";
+            Power: "Powerful";
+            Desc: "When this creature destroys a creature it gains +1 attack";
+        );
+        "Fire Touch": TObject(
+            Kind: "Offense";
+            Power: "Powerful";
+            Desc: "When this creature damages a creature the target gains the burning sigil";
+        );
+        "Vital Strike 2": TObject(
+            Kind: "Offense";
+            Power: "Powerful";
+            Desc: "When this creature damages a creature the target increases it's wounded by 2";
+        );
+        "Zealot": TObject(
+            Kind: "Offense";
+            Power: "Powerful";
+            Desc: "This creature gets a bonus to attack equal to the amount of temples you control";
+        );
+        "Aristocrat": TObject(
+            Kind: "Offense";
+            Power: "Powerful";
+            Desc: "During your play phase you may pay 1 gold any number of times, whenever you pay this gold this creature gets 1 attack and 1 health.";
+        );
+        "Bone Eater": TObject(
+            Kind: "Offense";
+            Power: "Powerful";
+            Desc: "During your play phase you may pay 3 bones any number of times, whenever you pay these bones this creature gets 1 attack and 1 health.";
+        );
+        "Looter": TObject(
+            Kind: "Offense";
+            Power: "Powerful";
+            Desc: "When this creature kills a creature you gain a gold.";
+        );
+        "Bonelord": TObject(
+            Kind: "Offense";
+            Power: "Legendary";
+            Desc: "This creature gains 1 attack for every 2 bones you have";
+        );
+        "Regal": TObject(
+            Kind: "Offense";
+            Power: "Legendary";
+            Desc: "This creature gains 1 attack and 1 health for every gold you have";
+        );
+        "Trifurcated Strike": TObject(
+            Kind: "Offense";
+            Power: "Legendary";
+            Desc: "This creature attacks the opposing spaces to the left and right in addition to the space opposing it, when it attacks";
+        );
+        "Omni-Strike": TObject(
+            Kind: "Offense";
+            Power: "Legendary";
+            Desc: "if there are any occupied spaces on the opposing side this strikes all occupied spaces on the opposing side, if not it attacks in every lane.";
+        );
+        "Overkill": TObject(
+            Kind: "Offense";
+            Power: "Legendary";
+            Desc: "when this creature damages another creature for more than its hp the rest of the damage is dealt to the player who controls it.";
+        );
+
+        "Incorporeal": TObject(
+            Kind: "Evasion";
+            Power: "Weak";
+            Desc: "Creatures attacks that target this creature instead hit its controller directly";
+        );
+        "Sprinter": TObject(
+            Kind: "Evasion";
+            Power: "Weak";
+            Desc: "After this creature attacks it moves left if it tries to move into a space it can't it swaps direction then tries to move again, if it still can't move it stays put.";
+        );
+        "Guardian": TObject(
+            Kind: "Evasion";
+            Power: "Weak";
+            Desc: "When an opposing creature enters the field this creature will move to the space opposing it if if it is unoccupied";
+        );
+        "Anchored": TObject(
+            Kind: "Evasion";
+            Power: "Weak";
+            Desc: "this creature can't move or be moved. Moving creatures trying to move it treat it as the border of their playing field.";
+        );
+        "Alluring": TObject(
+            Kind: "Evasion";
+            Power: "Weak";
+            Desc: "Opposing Creatures one tile away from this creature will move to oppose it before attacking. If there are 2 creatures 1 tile away from this creature it will prioritise the left one.";
+        );
+        "Pusher": TObject(
+            Kind: "Evasion";
+            Power: "Moderate";
+            Desc: "After this creature attacks it moves left pushing everything in its way one tile over if it would push a creature out of your playing field or move out itself it instead swaps direction and attempts to move in the opposite directions following the same rules, if it also can't move in this direction it stays put.";
+        );
+        "Swapper": TObject(
+            Kind: "Evasion";
+            Power: "Moderate";
+            Desc: "After this creature attacks it moves left swapping positions with creatures in the way, if it can't move any further because there is a wall it swaps direction then attempts to move in the opposite direction, if it can't it stays put.";
+        );
+        "Burrower": TObject(
+            Kind: "Evasion";
+            Power: "Powerful";
+            Desc: "When an opposing creature tries to attack an unoccupied space on your side of the field, this creature moves to that space before the attack happens, this may trigger any number of times during a combat.";
+        );
+        "Cunning": TObject(
+            Kind: "Evasion";
+            Power: "Powerful";
+            Desc: "After attacking you may move this creature to any unoccupied space on your playing field.";
+        );
+
+        "Panicked": TObject(
+            Kind: "Defense";
+            Power: "Detrimental";
+            Desc: "when this creature takes damage it does that much damage directly to its controller.";
+        );
+        "Reach": TObject(
+            Kind: "Defense";
+            Power: "Weak";
+            Desc: "Creatures that attack this creature's space with flight hit this creature instead of hitting directly.";
+        );
+        "Offspring": TObject(
+            Kind: "Defense";
+            Power: "Weak";
+            Desc: "When destroyed in combat this creature creates a 0 attack 1 health copy of itself without this sigil in the space it died in. If a creature created with offspring has the offspring turn it into the stats of the original creature still without the offspring sigil it does not turn into the creature during combat on the turn it is created.";
+        );
+        "Intimidating": TObject(
+            Kind: "Defense";
+            Power: "Moderate";
+            Desc: "Opposing creatures have -1 attack";
+        );
+        "Blockade": TObject(
+            Kind: "Defense";
+            Power: "Moderate";
+            Desc: "When this creature enters it creates 0 attack 1 hp walls with artificial and all defense sigils the creature that created it had other than blockade, in adjacent unoccupied spaces on its side of the field.";
+        );
+        "Spiky": TObject(
+            Kind: "Defense";
+            Power: "Moderate";
+            Desc: "When attacked this creature does 1 damage to it's attacker";
+        );
+        "Artificial": TObject(
+            Kind: "Defense";
+            Power: "Moderate";
+            Desc: "This creature cannot be sacrificed and is immune to the effects following sigils: Alluring, Poisonous, and intimidating. Additionally it cannot gain wounded.";
+        );
+        "Shelled": TObject(
+            Kind: "Defense";
+            Power: "Moderate";
+            Desc: "The First time this creature takes damage it ignores it.";
+        );
+        "Plated": TObject(
+            Kind: "Defense";
+            Power: "Powerful";
+            Desc: "When this creature would take damage it takes 1 less. If this reduces the damage to 0 it does not count as taking damage.";
+        );
+        "Infested": TObject(
+            Kind: "Defense";
+            Power: "Powerful";
+            Desc: "When this creature is damaged, create a 1 point cost, free, creature in your hand, the stats of this creature are determined when its origin card is designed, not when the card is struck. You may pay additional points when you select this sigil to buff the creatures point cost up to a maximum of 5 point cost";
+        );
+        "Wide Stance": TObject(
+            Kind: "Defense";
+            Power: "Powerful";
+            Desc: "Attacks that target adjacent tiles you control target this creature's tile instead.";
+        );
+        "Vengeful": TObject(
+            Kind: "Defense";
+            Power: "Powerful";
+            Desc: "When attacked this creature attacks its attacker even if it dies from the attack";
+        );
+        "Indestructible": TObject(
+            Kind: "Defense";
+            Power: "Legendary";
+            Desc: "This creature cannot be destroyed or sacrificed, it can still take damage, and can still be removed from the board.";
+        );
+        "Undying": TObject(
+            Kind: "Defense";
+            Power: "Legendary";
+            Desc: "When this creature dies or otherwise leaves your field of play it returns to your hand.";
+        );
+        "Dread Mongerer": TObject(
+            Kind: "Defense";
+            Power: "Legendary";
+            Desc: "Creatures opposing this creature cannot attack.";
+        );
+
+        "Upkeep": TObject(
+            Kind: "Utility";
+            Power: "Detrimental";
+            Desc: "When this creature attacks you must pay its play cost, if you can't it attacks you directly instead of attacking normally, it is then destroyed. This cannot be on a free card";
+        );
+        "Boney": TObject(
+            Kind: "Utility";
+            Power: "Weak";
+            Desc: "This creature yields 1 additional bone when it dies";
+        );
+        "Bone Digger": TObject(
+            Kind: "Utility";
+            Power: "Weak";
+            Desc: "Right before attacking this creature generates 1 bone for its controller; this happens even if the creature doesn't have the ability to attack.";
+        );
+        "Fledgling": TObject(
+            Kind: "Utility";
+            Power: "Moderate";
+            Desc: "After 1 turn on the board this creature turns into a creature that costs +5 points, this creature is chosen at creation. it then loses this sigil";
+        );
+        "Treasure Chest": TObject(
+            Kind: "Utility";
+            Power: "Moderate";
+            Desc: "This creature yields 1 gold for it's controller when it dies";
+        );
+        "Treasure Digger": TObject(
+            Kind: "Utility";
+            Power: "Moderate";
+            Desc: "Right before attacking this creature generates 1 gold for its controller; this happens even if the creature doesn't have the ability to attack.";
+        );
+        "Corpse Eater": TObject(
+            Kind: "Utility";
+            Power: "Moderate";
+            Desc: "When a creature you control dies in combat. if it leaves an empty space this creature is played in that space.";
+        );
+        "Bone King": TObject(
+            Kind: "Utility";
+            Power: "Moderate";
+            Desc: "This creature yields 3 additional bones when it dies";
+        );
+        "Priest": TObject(
+            Kind: "Utility";
+            Power: "Moderate";
+            Desc: "If there is a temple behind this creature this creature counts as a temple and can also tap for devotion.";
+        );
+        "Devout": TObject(
+            Kind: "Utility";
+            Power: "Moderate";
+            Desc: "This sigil will have a listed tribe, cards of the listed tribe can be played on the players backline acting as temples that enter tapped and can tap for 1 devotion, any turn after you you play them you can spend 1 of each of their respective costs to move them into the frontline if that spot on the frontline is empty as long as they don't have a blood cost.";
+        );
+        "9 Lives": TObject(
+            Kind: "Utility";
+            Power: "Powerful";
+            Desc: "This creature can survive being sacrificed 9 times, because it survives it does not yield bones";
+        );
+        "Conjurer": TObject(
+            Kind: "Utility";
+            Power: "Powerful";
+            Desc: "When this card is played you may draw a card from your main deck or 2 cards from your side deck.";
+        );
+        "Clone": TObject(
+            Kind: "Utility";
+            Power: "Powerful";
+            Desc: "When played, create a copy of this creature in your hand without this sigil.";
+        );
+        "Desecrator": TObject(
+            Kind: "Utility";
+            Power: "Powerful";
+            Desc: "While this creature is on the field you may sacrifice temples and creatures with the artificial sigil.";
+        );
+        "Colony": TObject(
+            Kind: "Utility";
+            Power: "Powerful";
+            Desc: "When this creature is played, create a 1 point cost, free, creature in your hand, the stats of this creature are determined when its origin card is designed, not when the card is played. You may pay additional points when you select this sigil to buff the creatures point cost up to a maximum of 5 point cost";
+        );
+        "Tutor": TObject(
+            Kind: "Utility";
+            Power: "Legendary";
+            Desc: "When this creature is played, search your deck for a card and add it to your hand.";
+        );
+        "Sacrificial": TObject(
+            Kind: "Utility";
+            Power: "Legendary";
+            Desc: "This card yields 3 blood when sacrificed";
+        );
     ];
 ##
 
 void sigil_browser(Object card, Node reloadable_container) {
     div {
+        "id" : "the_one_and_only_sigil_browser";
         "display" : "flex";
         "flex-direction" : "column";
         "gap" : "5px";
@@ -839,45 +1227,221 @@ void sigil_browser(Object card, Node reloadable_container) {
             "onclick" : "this.parentElement.remove()";
         }
 
-        sigils.cells((k,v)=>{
-            button {
-                standard_button_theme;
-                text k;
-                if(is_live(card)) {
-                    "onclick" : capture(
-                        string fdest ; js_lit(capture_ptr(card)),
-                        string fdata ; js_lit(capture_ptr(&v)),
-                        string proplabel ; js_lit(k),
-                        string freloadable ; js_lit(capture_ptr(reloadable_container))
-                    ){
-                        sync_with_database;
-                        Object card = retrive_ptr(fdest);
-                        TObject data = retrive_ptr(fdata);
-                        if(card.Sigils.has(proplabel)) {
-                            print(red(card.label," already has sigil "),proplabel);
-                        } else {
-                            card.Sigils.put(proplabel,data);
+        div {
+            "display" : "grid";
+            "grid-template-columns" : "repeat(auto-fill, minmax(125px, 1fr))";
+            "gap" : "8px";
+            sigils.cells((k,v)=>{
+                Object sigil = v;
+
+                string power_color = parchment_color_D1;
+                if(sigil.Power=="Detrimental") {power_color = "#666666";}
+                if(sigil.Power=="Weak")        {power_color = "#526846";}
+                if(sigil.Power=="Moderate")    {power_color = "#526780";}
+                if(sigil.Power=="Powerful")    {power_color = "#8b4936";}
+                if(sigil.Power=="Legendary")   {power_color = "#80602a";}
+
+                div {
+                    "aspect-ratio" : "5 / 4";
+                    "display" : "flex";
+                    "flex-direction" : "column";
+                    "align-items" : "center";
+                    "justify-content" : "space-between";
+
+                    "gap" : "4px";
+                    "padding" : "8px";
+                    "box-sizing" : "border-box";
+                    "min-width" : "0";
+
+                    "border" : "1px solid #80643e";
+                    "border-radius" : "8px";
+                    "background-color" : parchment_color_L1;
+                    "box-shadow" : "inset 0 0 12px rgba(70,40,10,0.15)";
+                    "color" : "#392b1c";
+                    "cursor" : "pointer";
+
+                    div {
+                        "display" : "none";
+                        "position" : "fixed";
+                        "z-index" : "1000";
+                        "width" : "220px";
+                        "max-width" : "calc(100vw - 16px)";
+                        "box-sizing" : "border-box";
+                        "padding" : "8px";
+                        "background-color" : "#392b1c";
+                        "color" : parchment_color_L1;
+                        "border" : "1px solid #80643e";
+                        "border-radius" : "5px";
+                        "box-shadow" : "0 3px 8px rgba(0,0,0,0.3)";
+                        "font-size" : "0.8rem";
+                        "pointer-events" : "none";
+                        text sigil.Desc;
+                    }
+
+                    text "SIGIL" {
+                        "font-size" : "0.55rem";
+                        "letter-spacing" : "2px";
+                        "color" : "#80643e";
+                    }
+
+                    div {
+                        "display" : "flex";
+                        "flex-direction" : "column";
+                        "align-items" : "center";
+                        "justify-content" : "center";
+                        "flex" : "1";
+                        "gap" : "3px";
+
+                        text k {
+                            messy_text_theme;
+                            "font-size" : "1rem";
+                            "font-weight" : "bold";
+                            "text-align" : "center";
+                            "overflow-wrap" : "anywhere";
                         }
-                        class.save;
-                        Ptr reloadable = retrive_ptr(freloadable);
-                        if(is_live(reloadable)) {
-                            emit_reload(ctx,reloadable);
+
+                        text sigil.Kind {
+                            "font-size" : "0.75rem";
+                            "font-style" : "italic";
+                            "color" : "#80643e";
+                        }
+                    }
+
+                    div {
+                        "width" : "100%";
+                        "background-color" : power_color;
+                        "color" : "white";
+                        "border-radius" : "4px";
+                        "padding" : "3px";
+                        "box-sizing" : "border-box";
+                        "text-align" : "center";
+                        "font-size" : "0.75rem";
+                        "font-weight" : "bold";
+                        text sigil.Power;
+                    }
+
+                    "onmouseenter" : "
+                        this.style.backgroundColor = "+js_lit(parchment_color)+";
+                        const tip = this.firstElementChild;
+                        const rect = this.getBoundingClientRect();
+                        tip.style.display = 'block';
+                        const x = rect.left + rect.width/2 - tip.offsetWidth/2;
+                        const y = rect.top - tip.offsetHeight - 6;
+                        tip.style.left = Math.max(8,
+                            Math.min(x, window.innerWidth-tip.offsetWidth-8)
+                        ) + 'px';
+                        tip.style.top = (y < 8 ? rect.bottom+6 : y) + 'px';
+                    ";
+
+                    "onmouseleave" : "
+                        this.style.backgroundColor = "+js_lit(parchment_color_L1)+";
+                        this.firstElementChild.style.display = 'none';
+                    ";
+                    if(is_live(card)) {
+                        "onclick" : capture(
+                            card,
+                            string proplabel ; k,
+                            reloadable_container,
+                        ){
+                            sync_with_database;
+                            class.try_lock_forever_then {
+                                if(card.Sigils.has(proplabel)) {
+                                    print(red(card.label," already has sigil "),proplabel);
+                                } else {
+                                    card.Sigils.put(proplabel,true);
+                                }
+                                class.save;
+                            }
+                            if(is_live(reloadable_container)) {
+                                emit_reload(ctx,reloadable_container);
+                            }
                         }
                     }
                 }
-            }
-        });
+            });
+        }
     }
 }
 
-void renderCard(Object card, Node reloadable_container, bool designing) {
+##
+    global int cost_budget(string costtype, int cost) {
+        if(cost==0) {return 2;}
+
+        if(costtype=="Blood") {
+            if(cost==1) {return 6;}
+            if(cost==2) {return 10;}
+            if(cost==3) {return 15;}
+            if(cost==4) {return 21;}
+            if(cost==5) {return 32;}
+
+            int extra = cost-5;
+            extra = extra*5;
+            return 32+extra;
+        }
+
+        if(costtype=="Bones") {
+            if(cost<=4) {return 2+cost;}
+
+            int extra = cost-4;
+            int pairs = extra/2;
+            int remainder = extra%2;
+            int budget = pairs*3;
+            budget = budget+remainder;
+            budget = budget+6;
+
+            return budget;
+        }
+
+        if(costtype=="Devotion") {
+            if(cost==1) {return 5;}
+            if(cost==2) {return 10;}
+            if(cost==3) {return 17;}
+            if(cost==4) {return 25;}
+            if(cost==5) {return 36;}
+
+            int extra = cost-5;
+            extra = extra*6;
+            return 36+extra;
+        }
+
+        if(costtype=="Gold") {
+            int budget = cost*3;
+            return 2+budget;
+        }
+
+        return -1;
+    }
+    global int calculate_cost(int points, string costtype) {
+        if(cost_budget(costtype,1)<0) {return -1;}
+        if(points<=2) {return 0;}
+        int cost = 1;
+        while(cost_budget(costtype,cost)<points) {
+            cost++;
+        }
+        return cost;
+    }
+##
+
+//Modes
+//0 = designing mode, full size
+//1 = viewing mode, full size
+//2 = board mode, smaller size and hover view
+
+void renderCard(Object card, Node reloadable_container, int mode) {
     div the_card {
         "display" : "flex";
         "flex-direction" : "column";
         "gap" : "5px";
         "padding" : "6px";
-        "aspect-ratio" : "2 / 3";
+        if(mode==2) {
+            "aspect-ratio" : "1 / 1";
+            "class" : "hover_card";
+            "data-cardptr" : capture_ptr(card);
+        } else {
+            "aspect-ratio" : "2 / 3";
+        }
         "box-sizing" : "border-box";
+        
         
         "background-color" : parchment_color;
         "background-image" : "repeating-linear-gradient(35deg, rgba(70,40,10,0.04) 0px, transparent 1px, transparent 3px), radial-gradient(ellipse at 30% 20%, #ddc69b, #c9b184 60%, #ad9265)";
@@ -888,18 +1452,20 @@ void renderCard(Object card, Node reloadable_container, bool designing) {
         
         messy_text_theme;
 
-        if(!card.?Sigils){card.Sigils = card.as(ColCol).add(TObject); card.as(Ptr).Sigils.retype(Collection);}
+        if(!card.?Sigils){card.Sigils = card.as(ColCol).add(bool); card.as(Ptr).Sigils.retype(Collection);}
+        if(!card.?Costs){card.Costs = card.as(ColCol).add(bool); card.as(Ptr).Costs.retype(Collection);}
+        if(!card.?Tribes){card.Tribes = card.as(ColCol).add(bool); card.as(Ptr).Tribes.retype(Collection);}
         if(!card.?Atk) {card.Atk=0;}
         if(!card.?Hp) {card.Hp=0;}
         if(!card.?Points) {card.Points=0;}
         if(!card.?CostType) {card.CostType="None";}
 
-        if(designing) {
+        if(mode==0) {
             int& points = card.Points;
             points = 0;
             int extra_sigil_cost = 0;
             card.Sigils.cells((k,v)=>{
-                Object sigil = *v;
+                Object sigil = sigils[k];
                 string power = sigil.Power;
                 if(power=="Weak") {points+=1+extra_sigil_cost;}
                 else if(power=="Moderate") {points+=2+extra_sigil_cost;}
@@ -916,51 +1482,147 @@ void renderCard(Object card, Node reloadable_container, bool designing) {
             "justify-content" : "space-between";
             "align-items" : "center";
 
-            if(designing) {
+            if(mode==0) {
                 input {
                     content_conforming_input;
                     "border-bottom" : "1px solid "+parchment_color_D1;
                     "value" : card.label;
                     "onclick" : "event.stopPropagation()";
                     "onchange" : capture(
-                        string foldcard ; js_lit(capture_ptr(card)),
-                        string myval ; "this.value",
-                        string freloadable ; js_lit(capture_ptr(reloadable_container))
+                        Ptr oldcard ; card,
+                        string myval ; js_capture("this.value"),
+                        reloadable_container
                     ){
                         sync_with_database;
-                        Ptr oldcard = retrive_ptr(foldcard);
-                        Ptr usercards = user.Cards;
-                        Ptr target = deadptr;
-                        usercards.do(nptr => {
-                            if(nptr==oldcard) {
-                                target = &nptr;                           
-                                break;
-                            }
-                        });
-                        if(is_live(target)) {
-                            target.celllabel(myval);
-                            (*target).label(myval);
 
-                            ColCol pool = target;
-                            Collection Ptr tochange; tochange.clear;
-                            pool.get("Registry").do(deckptr => {
-                                Object deck = deckptr;
-                                deck.Cards.cells((k,v) => {if(k!=v.label) {tochange.put(v.label,&v);}});
-                                deck.SideCards.cells((k,v) => {if(k!=v.label) {tochange.put(v.label,&v);}});
+                        class.try_lock_forever_then {
+                            Ptr usercards = user.Cards;
+                            Ptr target = deadptr;
+                            usercards.do(nptr => {
+                                if(nptr==oldcard) {
+                                    target = &nptr;                           
+                                    break;
+                                }
                             });
-                            tochange.cells((k,v)=>{v.celllabel(k);});
+                            if(is_live(target)) {
+                                target.celllabel(myval);
+                                (*target).label(myval);
+
+                                ColCol pool = target;
+                                Collection Ptr tochange; tochange.clear;
+                                pool.get("Registry").do(deckptr => {
+                                    Object deck = deckptr;
+                                    deck.Cards.cells((k,v) => {if(k!=v.label) {tochange.put(v.label,&v);}});
+                                    deck.SideCards.cells((k,v) => {if(k!=v.label) {tochange.put(v.label,&v);}});
+                                });
+                                tochange.cells((k,v)=>{v.celllabel(k);});
+                            }
+                            class.save;
                         }
-                        class.save;
-                        Ptr reloadable = retrive_ptr(freloadable);
-                        if(is_live(reloadable)) {
-                            emit_reload(ctx,reloadable);
+
+                        if(is_live(reloadable_container)) {
+                            emit_reload(ctx,reloadable_container);
                         }
                     }
                 }
             } else {
                 text card.label;
             }
-            text to_string(card.Points," pts");
+
+            if(mode!=2) {
+                div {
+                    "display" : "flex";
+                    "flex-direction" : "row";
+                    "justify-content" : "flex-end";
+                    "align-items" : "center";
+                    "gap" : "3px";
+
+
+                    Collection int calculated_costs;
+                    calculated_costs.clear;
+
+                    int points = card.Points;
+                    int numcosts = card.Costs.length;
+
+
+
+                    bool legendary = false;
+                    if(card.?Legendary) {
+                        legendary = card.Legendary;
+                    }
+
+                    if(legendary) {
+                        points = points*2;
+                        points = points+2;
+                        points = points/3;
+                    }
+
+                    bool invalid_cost = false;
+
+                    if(numcosts>2) {
+                        invalid_cost = true;
+                    }
+                    else if(points>2) {
+                        if(numcosts==0) {
+                            invalid_cost = true;
+                        } else {
+                            int share = points/numcosts;
+                            int remainder = points%numcosts;
+
+                            card.Costs.cells((k,v)=>{
+                                int allocated_points = share;
+
+                                if(remainder>0) {
+                                    allocated_points++;
+                                    remainder--;
+                                }
+
+                                string calctype = k;
+                                int amount = calculate_cost(allocated_points,calctype);
+
+                                if(amount<0) {
+                                    invalid_cost = true;
+                                } else {
+                                    calculated_costs.put(k,max(1,amount));
+                                }
+                            });
+                        }
+                    }
+                    if(invalid_cost) {
+                        text "!" {
+                            "color" : "maroon";
+                            "font-weight" : "bold";
+                            "title" : "Invalid resource configuration";
+                        }
+                    } else {
+                        calculated_costs.cells((k,v)=>{
+                            int asint = v;
+                            for(int i=0;i<asint;i++) {
+                                div {
+                                    if(k=="Blood") {
+                                        "background-color" : "maroon";
+                                    }
+                                    else if(k=="Bones") {
+                                        "background-color" : "ivory";
+                                    }
+                                    else if(k=="Devotion") {
+                                        "background-color" : "black";
+                                    }
+                                    else if(k=="Gold") {
+                                        "background-color" : "yellow";
+                                    }
+
+                                    "title" : k;
+                                    "border-radius" : "50%";
+                                    "width" : "14px";
+                                    "aspect-ratio" : "1 / 1";
+                                    "flex-shrink" : "0";
+                                }
+                            }
+                        });
+                    }
+                }
+            }
         }
 
         div the_image {
@@ -984,152 +1646,304 @@ void renderCard(Object card, Node reloadable_container, bool designing) {
         void editable_field(Ptr& v, string font_size) {
             input {
                 "font-size" : font_size;
+                if(mode==0) {
+                    "border-bottom" : "1px solid black";
+                }
                 content_conforming_input;
                 "value" : to_string(*v);
                 "onclick" : "event.stopPropagation()";
                 "onchange" : capture(
-                    string fdest ; js_lit(capture_ptr(v)),
-                    string myval ; "this.value",
-                    string freloadable ; js_lit(capture_ptr(reloadable_container))
+                    Ptr dest ; v,
+                    string myval ; js_capture("this.value"),
+                    reloadable_container
                 ){
                     sync_with_database;
-                    Ptr dest = retrive_ptr(fdest);
-                    cast_to(#duck,*dest) = from_string(myval);
-                    class.save;
-                    Ptr reloadable = retrive_ptr(freloadable);
-                    if(is_live(reloadable)) {
-                        emit_reload(ctx,reloadable);
+                    class.try_lock_forever_then {
+                        cast_to(#duck,*dest) = from_string(myval);
+                        class.save;
+                    }
+                    if(is_live(reloadable_container)) {
+                        emit_reload(ctx,reloadable_container);
                     }
                 }
             }
         }
 
-        div the_info {
-            "display" : "flex";
-            "justify-content" : "space-between";
-            "flex-shrink" : "0";
-            "overflow-x" : "scroll";
-
-            if(!card.?Tribe){card.Tribe="Beast";}
-            if(designing) {
-                input {
-                    content_conforming_input;
-                    "value" : card.Tribe;
-                    "onclick" : "event.stopPropagation()";
-                    "onchange" : capture(
-                        string fdest ; js_lit(capture_ptr(card.Tribe)),
-                        string myval ; "this.value",
-                        string freloadable ; js_lit(capture_ptr(reloadable_container))
-                    ){
-                        sync_with_database;
-                        Ptr dest = retrive_ptr(fdest);
-                        cast_to(#string,dest) = myval;
-                        class.save;
-                        Ptr reloadable = retrive_ptr(freloadable);
-                        if(is_live(reloadable)) {
-                            emit_reload(ctx,reloadable);
-                        }
-                    }
-                }
-            } else {
-                text card.Tribe;
-            }
-
-            div {
+        if(mode!=2) {
+            div the_info {
                 "display" : "flex";
-                "flex-direction" : "row";
-                "justify-content" : "flex-end";
-                "align-items" : "center";
-                "gap" : "3px";
+                "justify-content" : "space-between";
+                "flex-shrink" : "0";
+                "overflow-x" : "scroll";
 
-                int calculate_cost(int points, string costtype) {
-                    if(points<=2) {return 0;}
-                    if(costtype=="None") {return -1;}
-
-                    int cost = 0;
-                    int budget = 2;
-
-                    while(budget<points) {
-                        cost++;
-                        if(costtype=="Blood") {
-                            if(cost==1) {budget=6;}
-                            else if(cost==2) {budget=10;}
-                            else if(cost==3) {budget=15;}
-                            else if(cost==4) {budget=21;}
-                            else if(cost==5) {budget=32;}
-                            else {budget+=5;}
-                        }
-                        else if(costtype=="Bones") {
-                            if(cost<=4) {budget++;}
-                            else if(cost%2==0) {budget+=2;}
-                            else {budget++;}
-                        }
-                        else if(costtype=="Devotion") {
-                            if(cost==1) {budget=5;}
-                            else if(cost==2) {budget=10;}
-                            else if(cost==3) {budget=17;}
-                            else if(cost==4) {budget=25;}
-                            else if(cost==5) {budget=36;}
-                            else {budget+=6;}
-                        }
-                        else if(costtype=="Gold") {
-                            budget+=3;
-                        }
-                        else {return -1;}
-                    }
-                    return cost;
+                div {
+                    "display" : "flex"; "flex-direction" : "row";
+                    "gap" : "3px";
+                    card.Tribes.cells((k,v)=>{
+                        text k;
+                    });
                 }
 
-                int rrr = calculate_cost(card.Points,card.CostType);
-                for(int i=0;i<rrr;i++) {
+                if(mode==0) {
+                    button {
+                        standard_button_theme;
+                        "background-color" : parchment_color_D1;
+                        "align-self" : "flex-end";
+                        "padding" : "2px 6px";
+                        text "⚙";
+
+                        "onclick" : "
+                            event.stopPropagation();
+
+                            const panel = this.nextElementSibling;
+                            const card = this.parentElement;
+
+                            if(panel.style.display === 'flex') {
+                                panel.style.display = 'none';
+                                return;
+                            }
+
+                            panel.style.display = 'flex';
+
+                            const r = card.getBoundingClientRect();
+                            const w = panel.offsetWidth;
+                            const h = panel.offsetHeight;
+
+                            let x = r.right + 8;
+                            let y = r.top;
+
+                            if(x + w > window.innerWidth - 8) {
+                                x = r.left - w - 8;
+                            }
+
+                            panel.style.left = Math.max(8,
+                                Math.min(x, window.innerWidth-w-8)
+                            ) + 'px';
+
+                            panel.style.top = Math.max(8,
+                                Math.min(y, window.innerHeight-h-8)
+                            ) + 'px';
+                        ";
+                    }
+
                     div {
-                        if(card.CostType=="None"){"background-color" : "transparent"; "border" : "1px solid gray";}
-                        else if(card.CostType=="Blood"){"background-color" : "maroon";}
-                        else if(card.CostType=="Bones"){"background-color" : "ivory";}
-                        else if(card.CostType=="Devotion"){"background-color" : "black";}
-                        else if(card.CostType=="Gold"){"background-color" : "yellow";}
-                        "border-radius" : "50%";
-                        "width" : "14px";
-                        "aspect-ratio" : "1 / 1";
-                        "flex-shrink" : "0";
-                    }
-                }
-            }
-            if(designing) {
-                select {
-                    "field-sizing" : "fixed";
-                    "width" : "20px";
-                    "min-width" : "20px";
-                    "color" : "transparent";
-                    "padding" : "0";
-                    "border" : "1px solid black";
-                    "border-radius" : "0 0 0 14px";
-                    "cursor" : "pointer";
+                        "display" : "none";
+                        "position" : "fixed";
+                        "z-index" : "10000";
+                        "flex-direction" : "column";
+                        "width" : "240px";
+                        "max-width" : "calc(100vw - 16px)";
+                        "max-height" : "calc(100vh - 16px)";
+                        "overflow-y" : "auto";
+                        "box-sizing" : "border-box";
+                        "gap" : "8px";
+                        "padding" : "10px";
 
-                    "onclick" : "event.stopPropagation()";
-                    content_conforming_input;
-                    Collection cost_types = ["None","Blood","Bones","Devotion","Gold"];
-                    for(int i=0;i<cost_types.length;i++) {
-                        string resource = cost_types[i];
-                        option resource {
-                            "value" : resource;
-                            if(card.CostType==resource) {
-                                "selected" : "selected";
+                        "background-color" : parchment_color_L1;
+                        "border" : "2px solid #80643e";
+                        "border-radius" : "8px";
+                        "box-shadow" : "0 5px 15px rgba(0,0,0,0.4)";
+
+                        "onclick" : "event.stopPropagation()";
+
+                        div {
+                            "display" : "flex";
+                            "flex-direction" : "row";
+                            "align-items" : "center";
+                            "padding-bottom" : "5px";
+                            "border-bottom" : "1px solid #80643e";
+
+                            text "Card Configuration" {
+                                messy_text_theme;
+                                "font-weight" : "bold";
+                                "flex" : "1";
+                            }
+
+                            text to_string(card.Points," pts");
+
+                            button {
+                                standard_button_theme;
+                                "background-color" : parchment_color_D1;
+                                text "x";
+                                "onclick" : "
+                                    event.stopPropagation();
+                                    this.parentElement.parentElement.style.display = 'none';
+                                ";
                             }
                         }
-                    }
-                    "onchange" : capture(
-                        string fcard ; js_lit(capture_ptr(card)),
-                        string myval ; "this.value",
-                        string freloadable ; js_lit(capture_ptr(reloadable_container))
-                    ){
-                        sync_with_database;
-                        Object ncard = retrive_ptr(fcard);
-                        ncard.CostType = myval;
-                        class.save;
-                        Ptr reloadable = retrive_ptr(freloadable);
-                        if(is_live(reloadable)) {
-                            emit_reload(ctx,reloadable);
+
+                        text "Costs";
+                        div cost_selector {
+                            "display" : "flex";
+                            "flex-direction" : "row";
+                            "gap" : "5px";
+
+                            Collection cost_types = ["Blood","Bones","Devotion","Gold"];
+
+                            cost_types.do(type=>{
+                                div {
+                                    "display" : "flex"; "flex-direction" : "column";
+                                    "justify-content" : "center";
+                                    "align-items" : "center";
+                                    text type;
+
+                                    string resource_color = "black";
+                                    if(type=="Blood")    {resource_color = "maroon";}
+                                    if(type=="Bones")    {resource_color = "ivory";}
+                                    if(type=="Devotion") {resource_color = "#292929";}
+                                    if(type=="Gold")     {resource_color = "#d4ad36";}
+
+                                    input {
+                                        "type" : "checkbox";
+                                        "title" : type;
+                                        "appearance" : "none";
+                                        "width" : "25px";
+                                        "height" : "25px";
+                                        "margin" : "0";
+                                        "border-radius" : "50%";
+                                        "border" : "2px solid #80643e";
+                                        "background-color" : resource_color;
+                                        "cursor" : "pointer";
+
+                                        if(card.Costs.has(type)) {
+                                            "checked" : "checked";
+                                            "opacity" : "1";
+                                        } else {
+                                            "opacity" : "0.3";
+                                        }
+
+                                        "onclick" : "event.stopPropagation();";
+                                        "onchange" : capture(
+                                            Object ncard ; card,
+                                            type,
+                                            string fselected ; js_capture("this.checked"),
+                                            js_do("this.style.opacity = this.checked ? '1' : '0.3';")
+                                        ){
+                                            sync_with_database;
+                                            class.try_lock_forever_then {
+                                                if(fselected=="true") {
+                                                    if(!ncard.Costs.has(type)) {
+                                                        ncard.Costs.put(type,true);
+                                                    }
+                                                } else {
+                                                    if(ncard.Costs.has(type)) {
+                                                        (&ncard.Costs.get(type)).remove;
+                                                    }
+                                                }
+                                                class.save;
+                                            }
+                                        }
+                                    }
+                                }
+                            });
+                        }
+
+                        text "Tribes";
+                        div tribe_selector {
+                            "display" : "flex";
+                            "flex-direction" : "row";
+                            "gap" : "5px";
+
+                            Collection tribe_types = ["Beast","Undead","Holy","Unholy","Dragon","Giant","Humanoid","Fey"];
+
+                            tribe_types.do(type=>{
+                                div {
+                                    "display" : "flex"; "flex-direction" : "column";
+                                    "justify-content" : "center";
+                                    "align-items" : "center";
+                                    text type;
+                                    input {
+                                        "type" : "checkbox";
+                                        "title" : type;
+                                        "appearance" : "none";
+                                        "width" : "25px";
+                                        "height" : "25px";
+                                        "margin" : "0";
+                                        "border-radius" : "50%";
+                                        "border" : "2px solid #80643e";
+                                        "background-color" : parchment_color_D1;
+                                        "cursor" : "pointer";
+
+                                        if(card.Tribes.has(type)) {
+                                            "checked" : "checked";
+                                            "opacity" : "1";
+                                        } else {
+                                            "opacity" : "0.3";
+                                        }
+
+                                        "onclick" : "event.stopPropagation();";
+                                        "onchange" : capture(
+                                            Object ncard ; card,
+                                            type,
+                                            string fselected ; js_capture("this.checked"),
+                                            js_do("this.style.opacity = this.checked ? '1' : '0.3';")
+                                        ){
+                                            sync_with_database;
+                                            class.try_lock_forever_then {
+                                                if(fselected=="true") {
+                                                    if(!ncard.Tribes.has(ftype)) {
+                                                        ncard.Tribes.put(ftype,true);
+                                                    }
+                                                } else {
+                                                    if(ncard.Tribes.has(ftype)) {
+                                                        (&ncard.Tribes.get(ftype)).remove;
+                                                    }
+                                                }
+                                                class.save;
+                                            }
+                                        }
+                                    }
+                                }
+                            });
+                        }
+                        div {
+                            "display" : "flex";
+                            "flex-direction" : "row";
+                            "align-items" : "center";
+                            "gap" : "6px";
+                            input {
+                                "type" : "checkbox";
+                                "accent-color" : "#80602a";
+                                "width" : "18px";
+                                "height" : "18px";
+                                "cursor" : "pointer";
+
+                                if(card.?Legendary) {
+                                    if(card.Legendary) {
+                                        "checked" : "checked";
+                                    }
+                                }
+
+                                "onchange" : capture(
+                                    card,
+                                    string selected ; js_capture("this.checked")
+                                ){
+                                    sync_with_database;
+                                    class.try_lock_forever_then {
+                                        bool issel = selected=="true";
+                                        card.Legendary = issel;
+                                        class.save;
+                                    }
+                                }
+                            }
+                            text "Legendary" {
+                                messy_text_theme;
+                                "font-weight" : "bold";
+                                "color" : "#80602a";
+                            }
+                        }
+
+                        button {
+                            standard_button_theme;
+                            text "Apply" {messy_text_theme;}
+                            "background-color" : parchment_color;
+                            "onclick" : capture(
+                                reloadable_container
+                            ){
+                                if(is_live(reloadable_container)) {
+                                    emit_reload(ctx,reloadable_container);
+                                }
+                            }
                         }
                     }
                 }
@@ -1150,92 +1964,98 @@ void renderCard(Object card, Node reloadable_container, bool designing) {
                 "align-items" : "center";
                 editable_field(&card.Atk,"1.0rem");
             }
-            div the_sigils {
-                "display" : "flex";
-                "flex-direction" : "column";
-                "flex" : "3";
-                "min-width" : "0";
-                "min-height" : "0";
-                "overflow-y" : "auto";
-                "gap" : "3px";
-                "border" : "1px solid "+parchment_color_D1;
-                "border-radius" : "14px";
-                "padding" : "3px";
+            if(mode!=2) {
+                div the_sigils {
+                    "display" : "flex";
+                    "flex-direction" : "column";
+                    "flex" : "3";
+                    "min-width" : "0";
+                    "min-height" : "0";
+                    "overflow-y" : "auto";
+                    "gap" : "3px";
+                    "border" : "1px solid "+parchment_color_D1;
+                    "border-radius" : "14px";
+                    "padding" : "3px";
 
-                card.Sigils.cells((k,v)=>{
-                    Object sigil = *v;
-                    div {
-                        "display" : "flex"; "flex-direction" : "row";      
+                    card.Sigils.cells((k,v)=>{
+                        Object sigil = sigils[k];
                         div {
-                            "display" : "none";
-                            "position" : "fixed";
-                            "z-index" : "1000";
-                            "width" : "200px";
-                            "padding" : "8px";
-                            "background-color" : "#392b1c";
-                            "color" : parchment_color_L1;
-                            "border" : "1px solid #80643e";
-                            "border-radius" : "5px";
-                            "box-shadow" : "0 3px 8px rgba(0,0,0,0.3)";
-                            "font-size" : "0.75rem";
-                            "pointer-events" : "none";
-                            text sigil.Desc;
-                        }              
-                        if(designing) {
-                            button {
-                                standard_button_theme;
-                                "background-color" : parchment_color_D1;
-                                text "-";
-                                "onclick" : capture(
-                                    js_do("event.stopPropagation();"),
-                                    string fdest ; js_lit(capture_ptr(&card.Sigils.get(k))),
-                                    string myval ; "this.value",
-                                    string freloadable ; js_lit(capture_ptr(reloadable_container))
-                                ){
-                                    sync_with_database;
-                                    Object dest = retrive_ptr(fdest);
-                                    dest.remove;
-                                    class.save;
-                                    Ptr reloadable = retrive_ptr(freloadable);
-                                    if(is_live(reloadable)) {
-                                        emit_reload(ctx,reloadable);
+                            "display" : "flex"; "flex-direction" : "row";      
+                            div {
+                                "display" : "none";
+                                "position" : "fixed";
+                                "z-index" : "1000";
+                                "width" : "200px";
+                                "padding" : "8px";
+                                "background-color" : "#392b1c";
+                                "color" : parchment_color_L1;
+                                "border" : "1px solid #80643e";
+                                "border-radius" : "5px";
+                                "box-shadow" : "0 3px 8px rgba(0,0,0,0.3)";
+                                "font-size" : "0.75rem";
+                                "pointer-events" : "none";
+                                text sigil.Desc;
+                            }              
+                            if(mode==0) {
+                                button {
+                                    standard_button_theme;
+                                    "background-color" : parchment_color_D1;
+                                    text "-";
+                                    "onclick" : capture(
+                                        js_do("event.stopPropagation();"),
+                                        Ptr dest ; &card.Sigils.get(k),
+                                        string myval ; js_capture("this.value"),
+                                        reloadable_container
+                                    ){
+                                        sync_with_database;
+                                        class.try_lock_forever_then {
+                                            dest.remove;
+                                            class.save;
+                                        }
+                                        if(is_live(reloadable_container)) {
+                                            emit_reload(ctx,reloadable_container);
+                                        }
                                     }
                                 }
                             }
+                            text k {
+                                "onmouseenter" : "
+                                    const tip = this.parentElement.children[0];
+                                    const rect = this.getBoundingClientRect();
+                                    tip.style.display = 'block';
+                                    tip.style.left = rect.left + 'px';
+                                    tip.style.top = (rect.top - tip.offsetHeight - 5) + 'px';
+                                ";
+                                "onmouseleave" : "this.parentElement.children[0].style.display = 'none'";
+                            }
                         }
-                        text k {
-                            "onmouseenter" : "
-                                const tip = this.parentElement.children[0];
-                                const rect = this.getBoundingClientRect();
-                                tip.style.display = 'block';
-                                tip.style.left = rect.left + 'px';
-                                tip.style.top = (rect.top - tip.offsetHeight - 5) + 'px';
-                            ";
-                            "onmouseleave" : "this.parentElement.children[0].style.display = 'none'";
-                        }
-                    }
-                });
+                    });
 
-                if(designing) {
-                    button {
-                        standard_button_theme;
-                        "background-color" : parchment_color_D1;
-                        text "+";
-                        "onclick" : capture(
-                            js_do("event.stopPropagation();"),
-                            string fdest ; js_lit(capture_ptr(card)),
-                            string myval ; "this.value",
-                            string freloadable ; js_lit(capture_ptr(reloadable_container))
-                        ){
-                            Ptr reloadable = retrive_ptr(freloadable);
-                            if(is_live(reloadable)) {
-                                emit_block {
-                                    sigil_browser(retrive_ptr(fdest),retrive_ptr(freloadable));
+                    if(mode==0) {
+                        button {
+                            standard_button_theme;
+                            "background-color" : parchment_color_D1;
+                            text "+";
+                            "onclick" : capture(
+                                js_do("
+                                    event.stopPropagation(); 
+                                    if(getel('the_one_and_only_sigil_browser')) {
+                                        getel('the_one_and_only_sigil_browser').remove();
+                                    }
+                                "),
+                                card,
+                                string myval ; js_capture("this.value"),
+                                reloadable_container
+                            ){
+                                if(is_live(reloadable_container)) {
+                                    emit_block {
+                                        sigil_browser(card,reloadable_container);
+                                    }
+                                    string emitted_return = recover_emitted;
+                                    ctx_source = "";
+                                    emit_reload(ctx,reloadable_container);
+                                    ctx_source+=emitted_return;
                                 }
-                                string emitted_return = recover_emitted;
-                                ctx_source = "";
-                                emit_reload(ctx,reloadable);
-                                ctx_source+=emitted_return;
                             }
                         }
                     }
@@ -1245,7 +2065,7 @@ void renderCard(Object card, Node reloadable_container, bool designing) {
                 "flex" : "1";
                 "display" : "flex";
                 "flex-direction" : "column";
-                "justify-content" : "center";
+                "justify-content" : "end";
                 "align-items" : "center";
                 editable_field(&card.Hp,"1.0rem");
             }
@@ -1253,10 +2073,13 @@ void renderCard(Object card, Node reloadable_container, bool designing) {
     }
 }
 
+##
+    global Object selected_deck = deadptr;
+##
+
 route "decks" {
 
     stateless template div card_browser_temp(Ptr passed_thing, int mode, Node reload_on_change){
-        static Object selected_deck = passed_thing;
         div card_browser {
             sync_with_database;
             "margin" : "8px";
@@ -1266,22 +2089,46 @@ route "decks" {
                 "display" : "flex"; "flex-direction" : "row";
                 "gap" : "4px";
                 button {
+                    "id" : "card_browser_dec";
                     standard_button_theme;
+
+                    if(0<=getsidx(user.Cards)-4) {
+                        "onclick" : capture(
+                            selected_deck, reload_on_change
+                        ){
+                            sync_with_database;
+                            class.try_lock_forever_then {
+                                setsidx(user.Cards,max(0,getsidx(user.Cards)-4));
+                            }
+                            if(is_live(reload_on_change)){
+                                emit_reload(ctx,reload_on_change);
+                            }
+                        };
+                    } else {
+                        "background-color" : "gray";
+                    }
+
                     text "-";
-                        "onclick" : capture(){
-                        sync_with_database;
-                        setsidx(user.Cards,max(0,getsidx(user.Cards)-4));
-                        card_browser.reload;
-                    };
                 }
                 button {
+                    "id" : "card_browser_acc";
                     standard_button_theme;
                     text "+";
-                    "onclick" : capture(){
-                        sync_with_database;
-                        setsidx(user.Cards,min(user.Cards.length,getsidx(user.Cards)+4));
-                        card_browser.reload;
-                    };
+                    if(user.Cards.length>getsidx(user.Cards)+4) {
+                        "onclick" : capture(
+                            reload_on_change, selected_deck
+                        ){
+                            sync_with_database;
+                            class.try_lock_forever_then {
+                                setsidx(user.Cards,min(user.Cards.length,getsidx(user.Cards)+4));
+                            }
+                            if(is_live(reload_on_change)){
+                                emit_reload(ctx,reload_on_change);
+                            }
+                        };
+                    } else {
+                        "background-color" : "gray";
+                    }
                 }
             }
             div {
@@ -1294,165 +2141,54 @@ route "decks" {
                     setsidx(cards,p);
                     div {
                         Object card = *cards;
-                        renderCard(card,reload_on_change,true);
+                        renderCard(card,reload_on_change,0);
 
-                        if(mode==0) {
-                            "onclick" : capture(
-                                string fcard ; js_lit(capture_ptr(cards)),
-                                string fselected_deck ; js_lit(capture_ptr(selected_deck)),
-                                string freload_node  ; js_lit(capture_ptr(reload_on_change))
-                            ){
-                                sync_with_database;
-                                selected_deck = retrive_ptr(fselected_deck);
-                                Ptr ncards = retrive_ptr(fcard);
-                                Object ncard = *ncards;
-                                selected_deck.Cards.put(ncards.celllabel,ncard);
-                                class.save;
-                                emit_reload(ctx,retrive_ptr(freload_node));
-                            };
-                            "oncontextmenu" : capture(
-                                js_do("event.preventDefault()"),
-                                string fcard ; js_lit(capture_ptr(cards)),
-                                string fselected_deck ; js_lit(capture_ptr(selected_deck)),
-                                string freload_node  ; js_lit(capture_ptr(reload_on_change))
-                            ){
-                                sync_with_database;
-                                selected_deck = retrive_ptr(fselected_deck);
-                                Ptr ncards = retrive_ptr(fcard);
-                                Object ncard = *ncards;
-                                selected_deck.SideCards.put(ncards.celllabel,ncard);
-                                class.save;
-                                emit_reload(ctx,retrive_ptr(freload_node));
-                            };
-                        } else if(mode==1) {
-                            "onclick" : capture(
-                                string fcard ; js_lit(capture_ptr(cards)),
-                                string fpassed_thing ; js_lit(capture_ptr(passed_thing)),
-                                string freload_node  ; js_lit(capture_ptr(reload_on_change))
-                            ){
-                                sync_with_database;
-                                Ptr assign_dest = retrive_ptr(fpassed_thing);
-                                Ptr ncards = retrive_ptr(fcard);
-                                Object ncard = *ncards;
-                                *assign_dest = ncard;
-                                class.save;
-                                emit_reload(ctx,retrive_ptr(freload_node));
-                            };
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    route "cardmaker" {
-        standard_header;
-        class = deadptr;
-        user = deadptr;
-        world = deadptr;
-        "min-height" : "100vh";
-        "background-color" : pebble_color_D1;
-        "display" : "flex"; 
-        "flex-direction" : "column"; 
-
-        sync_with_database;
-
-        if(!user.?Decks) {
-            user.Decks = class.add(user.label+"Deck").add("Registry",Object);
-            user.Cards = user.Decks.as(ColCol).add("Cards",TObject);
-        }
-
-        static Object card = deadptr;
-        div cardmaker_panel {
-            "height" : "100%";
-            "width" : "100%";
-            "min-height" : "100vh";
-            "display" : "flex"; 
-            "flex-direction" : "column"; 
-            div card_editor {
-                button {
-                    standard_button_theme;
-                    text "Back";
-                    "onclick" : "window.location.href = '/decks'";
-                }
-                input {
-                    "id" : "card_input";
-                    text_theme;
-                    "placeholder" : "Add card";
-                }
-                button {
-                    standard_button_theme;
-                    text "Add";
-                    "onclick" : capture(
-                        string cardstr ; "getel('card_input').value"
-                    ){
-                        sync_with_database;
-                        split_str(cardstr,"|").do(icardptr => {
-                            string icardstr = icardptr;
-                            TObject newcard;
-                            string cardname = "NewCard";
-                            split_str(icardstr,";").do(sptr => {
-                                string sstr = sptr;
-                                Ptr props = split_str(sstr,":");
-                                if(props[0]=="Name") {
-                                    cardname = props[1];
-                                } else {
-                                    newcard[props[0]] = from_string(props[1]);
-                                }
-                            });
-                            if(!user.Cards.has(cardname)){
-                                user.Cards.put(cardname,newcard);
-                                user.Cards.get(cardname).label(cardname);
-                                print("Added: ",newcard);
-                            } else {
-                                print(red("Cardname ",cardname," already used!"));
-                            }
-                        });
-                        class.save;
-                        edit_panel.reload;
-                    }
-                }
-            }
-
-            div edit_panel {
-                "display" : "flex"; "flex-direction" : "row"; 
-                div edit_bar {
-                    "display" : "flex"; "flex-direction" : "column"; 
-                    "height" : "100%";
-                    "margin" : "8px";
-                    "border-radius" : "8px";
-                    "background-color" : pebble_color;
-                    "width" : "20%";
-                    if(is_live(card)) {
-                        text card.label {"text-align" : "center"; "color" : "gainsboro"; "font-size" : "1.2rem"; text_theme;}
+                        "display" : "flex"; "flex-direction" : "column";
                         div {
                             "display" : "flex"; "flex-direction" : "row";
-                            input {
-                                "width" : "40%";
-                                "id" : "newprop_input";
-                                text_theme;
-                            }
                             button {
-                                standard_button_theme;
-                                text "AddProp";
+                                "border" : "none";
+                                "border-radius" : "8px";
+                                "background-color" : parchment_color_D1;
+                                "padding" : "4px";
+                                "margin" : "5px";
+                                text "D" {messy_text_theme;}
                                 "onclick" : capture(
-                                    string fcardptr ; js_lit(capture_ptr(card)),
-                                    string newprop ; "getel('newprop_input').value"
+                                    Ptr ncards ; cards, selected_deck, reload_on_change
                                 ){
                                     sync_with_database;
-                                    card = retrive_ptr(fcardptr);
-                                    Ptr props = split_str(newprop,":");
-                                    card[props[0]] = from_string(props[1]);
-                                    class.save;
-                                    edit_panel.reload;
-                                }
-                            }  
+                                    class.try_lock_forever_then {
+                                        Object ncard = *ncards;
+                                        selected_deck.Cards.put(ncards.celllabel,ncard);
+                                        class.save;
+                                    }
+                                    if(is_live(reload_on_change)) {
+                                        emit_reload(ctx,reload_on_change);
+                                    }
+                                };
+                            }
+                            button {
+                                "border" : "none";
+                                "border-radius" : "8px";
+                                "background-color" : parchment_color_D1;
+                                "padding" : "4px";
+                                "margin" : "5px";
+                                text "SD" {messy_text_theme;}
+                                "onclick" : capture(
+                                    Ptr ncards ; cards, selected_deck, reload_on_change
+                                ){
+                                    sync_with_database;
+                                    class.try_lock_forever_then {
+                                        Object ncard = *ncards;
+                                        selected_deck.SideCards.put(ncards.celllabel,ncard);
+                                        class.save;
+                                    }
+                                    emit_reload(ctx,reload_on_change);
+                                };
+                            }
                         }
-                    } else {
-                        text "Select a card" {"text-align" : "center"; "color" : "gainsboro"; "font-size" : "1.2rem"; text_theme;}
                     }
                 }
-                card_browser_temp(&card,1,~&cardmaker_panel);
             }
         }
     }
@@ -1471,19 +2207,15 @@ route "decks" {
         user.Decks = class.add(user.label+"Deck").add("Registry",Object);
         user.Cards = user.Decks.as(ColCol).add("Cards",TObject);
     }
- 
-    static Object selected_deck = deadptr;
+    
+    selected_deck = deadptr;
     div page_root {
-        "display" : "flex"; "flex-direction" : "row";
+        "display" : "flex"; "flex-direction" : "column";
         "width" : "100%";
+
+        string page_root_reload_behaviour = capture(){page_root.reload;}
+
         if(!is_live(selected_deck)) {
-            button {
-                "height" : "10vh";
-                "background-color" : "gainsboro";
-                standard_button_theme;
-                text "Make Card";
-                "onclick" : "window.location.href = '/decks/cardmaker'";
-            }
             button {
                 standard_button_theme;
                 text "new deck";
@@ -1491,12 +2223,14 @@ route "decks" {
                 "background-color" : "forestgreen";
                 "onclick" : capture(){
                     sync_with_database;
-                    ColCol deckpool = user.Decks.as(ColCol);
-                    selected_deck = deckpool.TObject(MadeOn:unit_date).register("NewDeck");
-                    selected_deck.Cards = deckpool.add(Object); selected_deck.as(Ptr).Cards.retype(Collection);
-                    selected_deck.SideCards = deckpool.add(Object); selected_deck.as(Ptr).SideCards.retype(Collection);
-                    user.Decks.put(selected_deck.label,selected_deck);
-                    class.save;
+                    class.try_lock_forever_then {
+                        ColCol deckpool = user.Decks.as(ColCol);
+                        selected_deck = deckpool.TObject(MadeOn:unit_date).register("NewDeck");
+                        selected_deck.Cards = deckpool.add(Object); selected_deck.as(Ptr).Cards.retype(Collection);
+                        selected_deck.SideCards = deckpool.add(Object); selected_deck.as(Ptr).SideCards.retype(Collection);
+                        user.Decks.put(selected_deck.label,selected_deck);
+                        class.save;
+                    }
                     page_root.reload;
                 }
             }
@@ -1509,99 +2243,457 @@ route "decks" {
                         Object metadata = v;
                         text metadata.MadeOn {"font-style" : "italic"; "font-weight" : "600"; "font-size" : "0.45rem";}
                         "onclick" : capture(
-                            string fdeckptr ; js_lit(capture_ptr(v))
+                            metadata
                         ){
-                            selected_deck = retrive_ptr(fdeckptr);
+                            selected_deck = metadata;
                             page_root.reload;
                         }
                     }
                 });
             }
         } else {
-            div card_bar {
-                "display" : "flex"; "flex-direction" : "column"; 
-                "width" : "20%";
-                "height" : "100%";
-                "margin" : "8px";
-                "border-radius" : "8px";
-                "background-color" : pebble_color;
-                Collection int cardcount; cardcount.clear;
-                selected_deck.Cards.cells((k,v) => {
-                    cardcount[k]++;
-                });
-                div {
-                    "width" : "100%";
-                    text to_string("Main Deck [",selected_deck.Cards.length,"]") {"text-align" : "center"; "color" : "gainsboro"; "font-size" : "1.2rem"; text_theme;}
-                    "border-radius" : "0 0 10px 0";
-                    "border-bottom" : "1px solid "+pebble_color_L1;
-                }
-                cardcount.cells((k,v) => {
-                    div {
-                        "display" : "flex"; "flex-direction" : "row";
-                        "gap" : "4px";
-                        "color" : "gainsboro";
-                        "font-size" : "0.9rem";
-                        text_theme;
-                        button {
-                            standard_button_theme;
-                            text "-";
-                            "background-color" : "gainsboro";
-                            "onclick" : capture(
-                                string fselected_deck ; js_lit(capture_ptr(selected_deck)),
-                                string key_to_remove ; js_lit(k)
-                            ){
-                                selected_deck = retrive_ptr(fselected_deck);
-                                Ptr deck_cards = selected_deck.Cards;
-                                deck_cards.take(getsidx(&deck_cards.get(key_to_remove)));
-                                card_bar.reload;
-                            }
-                        }
-                        text k;
-                        text "x";
-                        text to_string(v);
-                    }
-                });
 
-                cardcount.clear;
-                selected_deck.SideCards.cells((k,v) => {
-                    cardcount[k]++;
-                });
+            div deckmaker_topbar {
+                "display" : "flex"; "flex-direction" : "row";
+                "margin" : "3px";
+                "gap" : "5px";
 
-                div {
-                    text to_string("Side Deck [",selected_deck.SideCards.length,"]") {"text-align" : "center"; "color" : "gainsboro"; "font-size" : "1.2rem"; text_theme;}
-                    "border-bottom" : "1px solid "+pebble_color_L1;
+                button {
+                    standard_button_theme;
+                    "background-color" : "gainsboro";
+                    text "<";
+                    "onclick" : "location.reload()";
                 }
 
-                cardcount.cells((k,v) => {
-                    div {
-                        "display" : "flex"; "flex-direction" : "row";
-                        "gap" : "4px";
-                        "color" : "gainsboro";
-                        "font-size" : "0.9rem";
-                        text_theme;
-                        button {
-                            standard_button_theme;
-                            text "-";
-                            "background-color" : "gainsboro";
-                            "onclick" : capture(
-                                string fselected_deck ; js_lit(capture_ptr(selected_deck)),
-                                string key_to_remove ; js_lit(k)
-                            ){
-                                selected_deck = retrive_ptr(fselected_deck);
-                                Ptr deck_cards = selected_deck.SideCards;
-                                deck_cards.take(getsidx(&deck_cards.get(key_to_remove)));
-                                card_bar.reload;
+                input {
+                    "font-size" : "1.0rem";
+                    "color" : "gainsboro";
+                    text_theme;
+                    "border" : "none";
+                    "background" : "none";
+                    "field-sizing" : "content";
+                    "min-width" : "1ch";
+                    "max-width" : "100%";
+                    "padding" : "2px";
+                    "border-bottom" : "1px solid white";
+                    "value" : selected_deck.label;
+                    "onclick" : "event.stopPropagation()";
+                    "onchange" : capture(
+                        selected_deck,
+                        string myval ; js_capture("this.value")
+                    ){
+                        sync_with_database;
+                        class.try_lock_forever_then {
+                            Ptr userdecks = user.Decks;
+                            Ptr target = deadptr;
+                            userdecks.do(nptr => {
+                                if(nptr==deck) {
+                                    target = &nptr;                           
+                                    break;
+                                }
+                            });
+                            if(is_live(target)) {
+                                target.celllabel(myval);
+                                (*target).label(myval);
                             }
+                            class.save;
                         }
-                        text k;
-                        text "x";
-                        text to_string(v);
+                        page_root.reload;
                     }
-                });
+                }
+
+                button {
+                    standard_button_theme;
+                    text "Import deck";
+                    "onclick" : "getel('import_deck_panel').style.display = 'flex'";
+                }     
+                button {
+                    standard_button_theme;
+                    text "Import cards";
+                    "onclick" : "getel('import_card_panel').style.display = 'flex'";
+                }  
+
+                button {
+                    standard_button_theme;
+                    text "Copy cards";
+                    "onclick" : capture(){
+                        sync_with_database;
+                        class.try_lock_forever_then {
+                            string exportstr = "";
+                            Ptr cards = user.Cards;
+                            cards.cells((k,v)=>{
+                                Object card = v;
+                                exportstr+=to_string("Name:",k,";");
+                                card.cells((propname,prop)=>{
+                                    if(propname=="Sigils") {
+                                        exportstr+=to_string(propname,":");
+                                        prop.cells((sigilname,sigilactive)=>{
+                                            exportstr+=to_string(sigilname,",");
+                                        });
+                                        exportstr+=";";
+                                    } else if(propname=="Costs") {
+                                        exportstr+=to_string(propname,":");
+                                        prop.cells((sigilname,sigilactive)=>{
+                                            exportstr+=to_string(sigilname,",");
+                                        });
+                                        exportstr+=";";
+                                    } else if(propname=="Tribes") {
+                                        exportstr+=to_string(propname,":");
+                                        prop.cells((sigilname,sigilactive)=>{
+                                            exportstr+=to_string(sigilname,",");
+                                        });
+                                        exportstr+=";";
+                                    } else {
+                                        exportstr+=to_string(propname,":",prop,";");
+                                    }
+                                });
+                                exportstr+="|";
+                            });
+                            emit_js("navigator.clipboard.writeText("+js_lit(exportstr)+");");
+                        }
+                    }
+                } 
             }
+            div deckmaker_panel {
+                "display" : "flex"; "flex-direction" : "row";
+                div card_bar {
+                    "display" : "flex"; "flex-direction" : "column"; 
+                    "width" : "20%";
+                    "height" : "100%";
+                    "margin" : "8px";
+                    "border-radius" : "8px";
+                    "background-color" : pebble_color;
+                    string deck_export_str = "";
+                    Collection int cardcount; cardcount.clear;
+                    selected_deck.Cards.cells((k,v) => {
+                        cardcount[k]++;
+                    });
+                    div {
+                        "width" : "100%";
+                        text to_string("Main Deck [",selected_deck.Cards.length,"]") {"text-align" : "center"; "color" : "gainsboro"; "font-size" : "1.2rem"; text_theme;}
+                        "border-radius" : "0 0 10px 0";
+                        "border-bottom" : "1px solid "+pebble_color_L1;
+                    }
+                    cardcount.cells((k,v) => {
+                        deck_export_str+=to_string(k,":",v,";");
+                        div {
+                            "display" : "flex"; "flex-direction" : "row";
+                            "gap" : "4px";
+                            "color" : "gainsboro";
+                            "font-size" : "0.9rem";
+                            text_theme;
+                            button {
+                                standard_button_theme;
+                                text "-";
+                                "background-color" : "gainsboro";
+                                "onclick" : capture(
+                                    selected_deck,
+                                    string key_to_remove ; k
+                                ){
+                                    class.try_lock_forever_then {
+                                        Ptr deck_cards = selected_deck.Cards;
+                                        deck_cards.take(getsidx(&deck_cards.get(key_to_remove)));
+                                    }
+                                    card_bar.reload;
+                                }
+                            }
+                            text k;
+                            text "x";
+                            text to_string(v);
+                        }
+                    });
 
-            card_browser_temp(selected_deck,0,~&page_root);
+                    cardcount.clear;
+                    selected_deck.SideCards.cells((k,v) => {
+                        cardcount[k]++;
+                    });
 
+                    div {
+                        text to_string("Side Deck [",selected_deck.SideCards.length,"]") {"text-align" : "center"; "color" : "gainsboro"; "font-size" : "1.2rem"; text_theme;}
+                        "border-bottom" : "1px solid "+pebble_color_L1;
+                    }
+
+                    deck_export_str+="|";
+                    cardcount.cells((k,v) => {
+                        deck_export_str+=to_string(k,":",v,";");
+                        div {
+                            "display" : "flex"; "flex-direction" : "row";
+                            "gap" : "4px";
+                            "color" : "gainsboro";
+                            "font-size" : "0.9rem";
+                            text_theme;
+                            button {
+                                standard_button_theme;
+                                text "-";
+                                "background-color" : "gainsboro";
+                                "onclick" : capture(
+                                    selected_deck,
+                                    string key_to_remove ; k
+                                ){
+                                    class.try_lock_forever_then {
+                                        Ptr deck_cards = selected_deck.SideCards;
+                                        deck_cards.take(getsidx(&deck_cards.get(key_to_remove)));
+                                    }
+                                    card_bar.reload;
+                                }
+                            }
+                            text k;
+                            text "x";
+                            text to_string(v);
+                        }
+                    });
+
+                    button {
+                        standard_button_theme;
+                        text "export";
+                        "margin-top" : "6px";
+                        "onclick" : "
+                            const el = this;
+                            navigator.clipboard.writeText("+js_lit(deck_export_str)+");
+                            el.children[0].innerText = 'Copied!';
+                            setTimeout(() => el.children[0].innerText = 'export', 1200);
+                        "; 
+                    }
+                }
+                card_browser_temp(selected_deck,0,~&deckmaker_panel);
+            }
+        }
+
+        div {
+            "id" : "import_deck_panel";
+            "display" : "none";
+            "onclick" : "event.stopPropagation(); getel('import_deck_panel').style.display = 'none';"
+            popup_background_theme;
+            div {
+                popup_panel_theme;
+                input {
+                    "id" : "import_deck_input";
+                    "placeholder" : "Enter deck code";
+                    "border" : "none";
+                    "background-color" : "transparent";
+                    "border-bottom" : "1px solid black";
+                    "padding" : "0px 3px";
+                    text_theme;
+                }
+                div {
+                    "display" : "flex";
+                    "gap" : "8px";
+                    "width" : "100%";
+                    button {
+                        standard_button_theme;
+                        "flex" : "1";
+                        "background-color" : "rgb(151, 151, 151)";
+                        text "Cancel" {"margin" : "5px"; "color" : "black"; text_theme;}
+                        "onclick" : "getel('import_deck_panel').style.display = 'none'";
+                    } 
+                    button {
+                        "flex" : "1";
+                        standard_button_theme;
+                        "background-color" : "rgb(60,100,200)";
+                        "id" : "import_deck_btn";
+                        text "Import" {"margin" : "5px"; "color" : "white"; text_theme;}
+                        "onclick" : capture(
+                            string deckcode ; js_capture("getel('import_deck_input').value"),
+                            selected_deck,
+                            js_do("apply_theme(this,"+js_lit(skeleton_pulse.emit)+");")
+                        ){
+                            if(deckcode.length==0) {
+                                emit_js("
+                                    const inpt = getel('import_deck_input');
+                                    inpt.value = 'EMPTY';
+                                    setTimeout(()=>{
+                                        inpt.value = '';
+                                        getel('import_deck_btn').style.background = 'rgb(60,100,200)';
+                                    },600);
+                                ");
+                            } else {
+                                sync_user;
+                                class.try_lock_forever_then {
+                                    string error_code = "";
+                                    deckcode.split("|",(steck,idx)=>{
+                                        Collection int to_import; to_import.clear;
+                                        Ptr shuf = deadptr;
+                                        if(idx==0) {shuf = selected_deck.Cards;}
+                                        else if(idx==1) {shuf = selected_deck.SideCards;}
+                                        else {break;}
+
+                                        steck.split(";",counts=>{
+                                            string ctype = "";
+                                            counts.split(":",(prop,iscount)=>{
+                                                if(iscount==0) {
+                                                    ctype=prop;
+                                                } else if(iscount==1) {
+                                                    if(user.Cards.has(ctype)) {
+                                                        to_import[ctype]+=stoi(prop);
+                                                    } else {
+                                                    error_code+=ctype+" not found. ";
+                                                    }
+                                                }
+                                            });
+                                        });
+                                        if(error_code.length==0) {
+                                            to_import.cells((k,v)=>{
+                                                Object cardref = user.Cards.get(k);
+                                                repeat(v) {
+                                                    shuf.put(k,cardref);
+                                                }
+                                            });
+                                        }
+                                    });
+                                    if(error_code.length==0) {
+                                        class.save;
+                                        page_root.reload;
+                                    } else {
+                                        emit_js("
+                                            const inpt = getel('import_deck_input');
+                                            inpt.value = "+js_lit(error_code)+";
+                                            setTimeout(()=>{
+                                                inpt.value = '';
+                                                getel('import_deck_btn').style.background = 'rgb(60,100,200)';
+                                            },600);
+                                        ");
+                                    }
+                                }
+                            }
+                        };
+                    }
+                }
+            }
+        }
+
+        div {
+            "id" : "import_card_panel";
+            "display" : "none";
+            "onclick" : "event.stopPropagation(); getel('import_card_panel').style.display = 'none';"
+            popup_background_theme;
+            div {
+                popup_panel_theme;
+                input {
+                    "id" : "import_card_input";
+                    "placeholder" : "Enter card code";
+                    "border" : "none";
+                    "background-color" : "transparent";
+                    "border-bottom" : "1px solid black";
+                    "padding" : "0px 3px";
+                    text_theme;
+                }
+                div {
+                    "display" : "flex";
+                    "gap" : "8px";
+                    "width" : "100%";
+                    button {
+                        standard_button_theme;
+                        "flex" : "1";
+                        "background-color" : "rgb(151, 151, 151)";
+                        text "Cancel" {"margin" : "5px"; "color" : "black"; text_theme;}
+                        "onclick" : "getel('import_card_panel').style.display = 'none'";
+                    } 
+                    button {
+                        "flex" : "1";
+                        standard_button_theme;
+                        "background-color" : "rgb(60,100,200)";
+                        "id" : "import_card_btn";
+                        text "Import" {"margin" : "5px"; "color" : "white"; text_theme;}
+                        "onclick" : capture(
+                            string cardcode ; js_capture("getel('import_card_input').value"),
+                            selected_deck,
+                            js_do("apply_theme(this,"+js_lit(skeleton_pulse.emit)+");")
+                        ){
+                            if(cardcode.length==0) {
+                                emit_js("
+                                    const inpt = getel('import_card_input');
+                                    inpt.value = 'EMPTY';
+                                    setTimeout(()=>{
+                                        inpt.value = '';
+                                        getel('import_card_btn').style.background = 'rgb(60,100,200)';
+                                    },600);
+                                ");
+                            } else {
+                                sync_user;
+                                class.try_lock_forever_then {
+                                    string error_code = "";
+                                    cardcode.split("|",cardstr=>{
+                                        TObject newcard;
+                                        string cardname = "NewCard";
+                                        cardstr.split(";",props=>{
+                                            string propname = "";
+                                            props.split(":",(prop,iscount)=>{
+                                                if(iscount==0) {
+                                                    propname=prop;
+                                                } else if(iscount==1) {
+                                                    if(propname=="Name") {cardname=prop}
+                                                    else if(propname=="Sigils") {
+                                                        newcard.Sigils = user.Cards.as(ColCol).add(bool); newcard.as(Ptr).Sigils.retype(Collection);
+                                                        prop.split(",",sigil=>{
+                                                            newcard.Sigils.put(sigil,true);
+                                                        });
+                                                    } else if(propname=="Tribes") {
+                                                        newcard.Tribes = user.Cards.as(ColCol).add(bool); newcard.as(Ptr).Tribes.retype(Collection);
+                                                        prop.split(",",sigil=>{
+                                                            newcard.Tribes.put(sigil,true);
+                                                        });
+                                                    } else if(propname=="Costs") {
+                                                        newcard.Costs = user.Cards.as(ColCol).add(bool); newcard.as(Ptr).Costs.retype(Collection);
+                                                        prop.split(",",sigil=>{
+                                                            newcard.Costs.put(sigil,true);
+                                                        });
+                                                    } else {
+                                                        newcard[propname] = from_string(prop);
+                                                    }
+                                                }
+                                            });
+                                        });
+                                        if(error_code.length==0) {
+                                            if(!user.Cards.has(cardname)){
+                                                user.Cards.put(cardname,newcard);
+                                                user.Cards.get(cardname).label(cardname);
+                                                print("Added: ",cardname," : ",newcard);
+                                            } else {
+                                                error_code+=to_string(cardname," already used!");
+                                            }
+                                        }
+                                    });
+                                    if(error_code.length==0) {
+                                        class.save;
+                                        page_root.reload;
+                                    } else {
+                                        emit_js("
+                                            const inpt = getel('import_card_input');
+                                            inpt.value = "+js_lit(error_code)+";
+                                            setTimeout(()=>{
+                                                inpt.value = '';
+                                                getel('import_card_btn').style.background = 'rgb(60,100,200)';
+                                            },1600);
+                                        ");
+                                    }
+                                }
+                            }
+                        };
+                    }
+
+                    button {
+                        "flex" : "1";
+                        standard_button_theme;
+                        "background-color" : "forestgreen";
+                        text "New" {"margin" : "5px"; "color" : "white"; text_theme;}
+                        "onclick" : capture(
+                            selected_deck,
+                            js_do("apply_theme(this,"+js_lit(skeleton_pulse.emit)+");")
+                        ){
+                            sync_user;
+                            class.try_lock_forever_then {
+                                TObject newcard;
+                                string cardname = "NewCard";
+                                user.Cards.put(cardname,newcard);
+                                user.Cards.get(cardname).label(cardname);
+                                
+                                class.save;
+                            }
+                            page_root.reload;
+                        };
+                    }
+                }
+            }
         }
     }
 }
@@ -1621,15 +2713,13 @@ route "game" {
         "flex-direction" : "row";                    
         if(is_live(world)) {
             print(green("User "),user.label," has entered world");
-            Object placing_card = deadptr;
             Ptr cfds = world[0]["CFDs"];
             string basic_behaviour = capture(
-                string js_part ; "[ANY]"
+                string js_part ; js_capture("[ANY]")
             ){
-                js_part = unescape_html(js_part);            
+                js_part = unescape_html(js_part);  
                 cfds.do(v => {
                     if(v!=cfd) {
-                        print(v," to ",js_part);
                         websocket_write(v,js_part);
                     }
                 });
@@ -1666,6 +2756,192 @@ route "game" {
             };
 
             div the_world {
+
+                string world_reload_behaviour = capture(){
+                    the_world.reload;
+                }
+
+                Object inspected_card = deadptr;
+                div card_hover_anchor {
+                    "position" : "fixed";
+                    "left" : "0px";
+                    "top" : "0px";
+                    "width" : "260px";
+                    "visibility" : "hidden";
+                    "pointer-events" : "auto";
+                    "z-index" : "10000";
+                    "box-shadow" : "0 5px 12px rgba(0,0,0,0.5)";
+                    "border-radius" : "8px";
+
+                    hoisted div card_hover_content {
+                        if(is_live(inspected_card)) {
+                            renderCard(inspected_card,~&card_hover_content,1);
+                        }
+                    }
+                }
+
+                if(true) {
+                    string card_hover_behaviour = capture(
+                        string fcard ; js_capture("[ANY]")
+                    ){
+                        if(fcard.length>0) {
+                            inspected_card = retrive_ptr(fcard);
+                            card_hover_content.reload;
+                            inspected_card = deadptr;
+                        }
+                    };
+
+                    script "
+                        (() => {
+                            const CARD_HOVER_MS = 400;
+                            const CARD_HIDE_MS = 200;
+                            let cardHideTimer = null;
+                            let overCardPreview = false;
+
+                            let cardHoverTimer = null;
+                            let cardHoverElement = null;
+
+                            const cardHoverFragment = "+js_lit(card_hover_behaviour)+";
+                            const cardHoverAnchor = getel("+js_lit(capture_node(card_hover_anchor))+");
+                            const worldEl = getel("+js_lit(capture_node(the_world))+");
+
+                            function cardAt(cx, cy) {
+                                return document.elementsFromPoint(cx, cy)
+                                    .find(e => e.classList.contains('hover_card')
+                                            && e.dataset.cardptr);
+                            }
+
+                            function cancelCardHide() {
+                                clearTimeout(cardHideTimer);
+                                cardHideTimer = null;
+                            }
+
+                            function hideCardHover() {
+                                cancelCardHide();
+                                clearTimeout(cardHoverTimer);
+                                cardHoverElement = null;
+                                overCardPreview = false;
+                                cardHoverAnchor.style.visibility = 'hidden';
+                            }
+
+                            function scheduleCardHide() {
+                                if(overCardPreview || cardHideTimer !== null) return;
+
+                                cardHideTimer = setTimeout(() => {
+                                    cardHideTimer = null;
+                                    if(!overCardPreview) hideCardHover();
+                                }, CARD_HIDE_MS);
+                            }
+
+                            function placeCardHover(card) {
+                                const r = card.getBoundingClientRect();
+                                const w = cardHoverAnchor.offsetWidth;
+                                const h = cardHoverAnchor.offsetHeight;
+
+                                let x = r.right + 12;
+
+                                if(x + w > window.innerWidth - 8) {
+                                    x = r.left - w - 12;
+                                }
+
+                                let y = r.top + r.height/2 - h/2;
+
+                                x = Math.max(8, Math.min(x, window.innerWidth-w-8));
+                                y = Math.max(8, Math.min(y, window.innerHeight-h-8));
+
+                                cardHoverAnchor.style.left = x + 'px';
+                                cardHoverAnchor.style.top = y + 'px';
+                            }
+
+                            function sendCardHover(card) {
+                                if(!card.isConnected || card !== cardHoverElement) return;
+
+                                new Function(fill_capture(
+                                    cardHoverFragment,
+                                    JSON.stringify(card.dataset.cardptr)
+                                )).call(card);
+                            }
+
+                            cardHoverAnchor.addEventListener('mouseenter', () => {
+                                overCardPreview = true;
+                                cancelCardHide();
+                            });
+
+                            cardHoverAnchor.addEventListener('mouseleave', () => {
+                                overCardPreview = false;
+                                scheduleCardHide();
+                            });
+
+                            worldEl.addEventListener('mousemove', ev => {
+                                if(cardHoverAnchor.contains(ev.target)) {
+                                    cancelCardHide();
+                                    return;
+                                }
+
+                                const card = cardAt(ev.clientX, ev.clientY) || null;
+
+                                if(!card) {
+                                    clearTimeout(cardHoverTimer);
+
+                                    if(cardHoverAnchor.style.visibility === 'visible') {
+                                        scheduleCardHide();
+                                    } else {
+                                        hideCardHover();
+                                    }
+
+                                    return;
+                                }
+
+                                cancelCardHide();
+
+                                if(card === cardHoverElement) return;
+
+                                hideCardHover();
+
+                                cardHoverElement = card;
+
+                                cardHoverTimer = setTimeout(() => {
+                                    sendCardHover(card);
+                                }, CARD_HOVER_MS);
+                            });
+
+                            worldEl.addEventListener('mouseleave', scheduleCardHide);
+
+                            worldEl.addEventListener('mousedown', ev => {
+                                if(!cardHoverAnchor.contains(ev.target)) {
+                                    hideCardHover();
+                                }
+                            }, true);
+
+                            worldEl.addEventListener('scroll', ev => {
+                                if(!cardHoverAnchor.contains(ev.target)) {
+                                    hideCardHover();
+                                }
+                            }, true);
+
+                            new MutationObserver(() => {
+                                const content = cardHoverAnchor.firstElementChild;
+
+                                if(
+                                    cardHoverElement &&
+                                    cardHoverElement.isConnected &&
+                                    content &&
+                                    content.childNodes.length
+                                ) {
+                                    placeCardHover(cardHoverElement);
+                                    cardHoverAnchor.style.visibility = 'visible';
+                                } else {
+                                    cardHoverAnchor.style.visibility = 'hidden';
+                                }
+
+                            }).observe(cardHoverAnchor, {
+                                childList: true,
+                                subtree: true
+                            });
+                        })();
+                    ";
+                }
+                
                 "width" : "100%";
                 "height" : "100%";
                 "background-color" : pebble_color_D1;
@@ -1697,16 +2973,17 @@ route "game" {
                                 "display" : "flex";
                                 "flex-direction" : "row";
                                 "gap" : "3px";
-                                if(!world.Common.?Numbers) {
-                                    world.Common.add("Numbers",int);
+                                if(!world.Common.Numbers.?Health) {
                                     world.Common.Numbers.put("Health",0);
                                 }
                                 button {
                                     standard_button_theme;
                                     text "+";
                                     "onclick" : capture(){
-                                        int& health = world.Common.Numbers.Health;
-                                        health++;
+                                        world.try_lock_forever_then {
+                                            int& health = world.Common.Numbers.Health;
+                                            health++;
+                                        }
                                         the_board.reload;
                                         emit_js("broadcast(\"RUN "+board_reload_behaviour+"\")");
                                     }
@@ -1716,8 +2993,10 @@ route "game" {
                                     standard_button_theme;
                                     text "-";
                                     "onclick" : capture(){
-                                        int& health = world.Common.Numbers.Health;
-                                        health--;
+                                        world.try_lock_forever_then {
+                                            int& health = world.Common.Numbers.Health;
+                                            health--;
+                                        }
                                         the_board.reload;
                                         emit_js("broadcast(\"RUN "+board_reload_behaviour+"\")");
                                     }
@@ -1725,20 +3004,82 @@ route "game" {
                             }
                         }
 
-                        for(int side=0;side<2;side++){
-                            ColCol myside;
-                            if(side==0) {if(!world.?TopSide){
-                                myside = world.add("TopSide");
-                                Ptr front = myside.add("Front",Ptr);
-                                Ptr back = myside.add("Back",Ptr);
-                                for(int i=0;i<4;i++){front.push(deadptr); back.push(deadptr);}
-                            } myside = world.TopSide;}
-                            if(side==1) {if(!world.?BottomSide){
-                                myside = world.add("BottomSide");
-                                Ptr front = myside.add("Front",Ptr);
-                                Ptr back = myside.add("Back",Ptr);
-                                for(int i=0;i<4;i++){front.push(deadptr); back.push(deadptr);}
-                            } myside = world.BottomSide;}
+                        Ptr worldboards = world.Common.Boards;
+                        ColCol myboard;
+                        if(!worldboards.has(user.label)) {
+                            myboard = world.add(to_string(user.label,"Board"));
+                                    Ptr front = myboard.add("Front",Ptr);
+                                    Ptr back = myboard.add("Back",Ptr);
+                                    for(int i=0;i<4;i++){front.push(deadptr); back.push(deadptr);}
+                            worldboards.put(user.label,cast_to(#ptr,myboard));
+                        } else {
+                            myboard = worldboards.get(user.label);
+                        }
+                        div allboards{
+                            "flex" : "3";
+                            "min-width" : "0";
+                            "display" : "flex"; "flex-direction" : "column";
+                            div opposing_boards {
+                                "flex" : "1";
+                                "min-width" : "0";
+                                "display" : "flex"; "flex-direction" : "row";
+                                "align-items" : "space-between";
+                                worldboards.cells((boardowner,boardptr)=>{
+                                    ColCol onboard = boardptr;
+                                    if(onboard!=myboard){
+                                        div {
+                                            "display" : "flex";
+                                            "flex-direction" : "column";
+                                            "justify-content" : "center";
+                                            "align-items" : "center";
+                                            "flex" : "2 1 0px";
+                                            "min-height" : "0";
+                                            "width" : "100%";
+                                            "gap" : "5px";
+                                            for(int onrow=0;onrow<2;onrow++) {
+                                                div {
+                                                    "flex" : "1";
+                                                    "min-height" : "0";
+                                                    "width" : "100%";
+                                                    "display" : "flex";
+                                                    "flex-direction" : "row";
+                                                    "justify-content" : "center";
+                                                    if(onrow==1) {
+                                                        "align-items" : "start";
+                                                    } else {
+                                                        "align-items" : "end";
+                                                    }
+                                                    "gap" : "5px";
+                                                    for(int slot=0;slot<4;slot++) {
+                                                        Ptr myptr = deadptr;
+                                                        if(onrow==0) {myptr = onboard[1];}
+                                                        else if(onrow==1) {myptr = onboard[0];}
+                                                        setsidx(myptr,slot);
+                                                        div {
+                                                            "background-color" : pebble_color_L1;
+                                                            "width" : "auto";
+                                                            "height" : "90%";
+                                                            "aspect-ratio" : "1 / 1";
+                                                            "flex-shrink" : "0";
+                                                            "box-sizing" : "border-box";
+                                                            "border-radius" : "8px";  
+                                                            "overflow-x" : "scroll";
+                                                            "overflow-y" : "scroll";
+                                                            "id" : capture_ptr(myptr);
+                                                            "class" : "board_slot";
+                                                            "data-slotptr" : capture_ptr(myptr);
+                                                            if(is_live(*myptr)) {
+                                                                Object card = *myptr;
+                                                                renderCard(card,~&the_board,2);
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                });
+                            }
 
                             div {
                                 "display" : "flex";
@@ -1764,73 +3105,24 @@ route "game" {
                                         }
                                         "gap" : "5px";
                                         for(int slot=0;slot<4;slot++) {
-                                            static Ptr myptr = myside[onrow];
+                                            static Ptr myptr = myboard[onrow];
                                             setsidx(myptr,slot);
                                             div {
                                                 "background-color" : pebble_color_L1;
                                                 "width" : "auto";
-                                                if(side==1&&onrow==1) {
-                                                    "height" : "60%";
-                                                    "aspect-ratio" : "2 / 3";
-                                                } else {
-                                                    "height" : "90%";
-                                                    "aspect-ratio" : "2 / 3";
-                                                }
+                                                "height" : "90%";
+                                                "aspect-ratio" : "1 / 1";
                                                 "flex-shrink" : "0";
                                                 "box-sizing" : "border-box";
                                                 "border-radius" : "8px";  
                                                 "overflow-x" : "scroll";
                                                 "overflow-y" : "scroll";
                                                 "id" : capture_ptr(myptr);
+                                                "class" : "board_slot";
+                                                "data-slotptr" : capture_ptr(myptr);
                                                 if(is_live(*myptr)) {
                                                     Object card = *myptr;
-                                                    renderCard(card,~&the_board,false);
-                                                    div {
-                                                        "display" : "flex";
-                                                        "flex-direction" : "row";
-                                                        "gap" : "2px";
-                                                        button {
-                                                            standard_button_theme;
-                                                            "background-color" : "maroon";
-                                                            text "X";
-                                                            "onclick" : capture(
-                                                                js_do("event.stopPropagation()"),
-                                                                string myplace ; js_lit(capture_ptr(myptr))
-                                                            ){
-                                                                myptr = retrive_ptr(myplace);
-                                                                *myptr = deadptr;
-                                                                the_board.reload;
-                                                                emit_js("broadcast(\"RUN "+board_reload_behaviour+"\")");
-                                                            };
-                                                        }
-                                                        button {
-                                                            standard_button_theme;
-                                                            "background-color" : "forestgreen";
-                                                            text "H";
-                                                            "onclick" : capture(
-                                                                js_do("event.stopPropagation()"),
-                                                                string myplace ; js_lit(capture_ptr(myptr))
-                                                            ){
-                                                                myptr = retrive_ptr(myplace);
-                                                                Object card_ref = *myptr;
-                                                                myhand.push(card_ref);
-                                                                *myptr = deadptr;
-                                                                the_board.reload;
-                                                                emit_js("broadcast(\"RUN "+board_reload_behaviour+"\")");
-                                                            };
-                                                        }
-                                                    }
-                                                }
-                                                "onclick" : capture(
-                                                    string myplace ; js_lit(capture_ptr(myptr))
-                                                ){
-                                                    if(is_live(placing_card)) {
-                                                        myptr = retrive_ptr(myplace);
-                                                        *myptr = placing_card;
-                                                        placing_card = deadptr;
-                                                        the_board.reload;
-                                                        emit_js("broadcast(\"RUN "+board_reload_behaviour+"\")");
-                                                    }
+                                                    renderCard(card,~&the_board,2);
                                                 }
                                             }
                                         }
@@ -1838,6 +3130,7 @@ route "game" {
                                 }
                             }
                         }
+                        
                         div hand_panel {
                             "display" : "flex";
                             "flex-direction" : "row";
@@ -1862,11 +3155,14 @@ route "game" {
                                     "background-color" : "forestgreen";
                                     text "MAIN";
                                     "onclick" : capture(){
-                                        Ptr deck = mydeck.Cards;
-                                        if(deck.length>0) {
-                                            myhand.push(deck.take(randi(0,deck.length-1)));
-                                            hand_panel.reload;
-                                        } else {print(red("EMPTY DECK"));}
+                                        world.try_lock_forever_then {
+                                            Ptr deck = mydeck.Cards;
+                                            if(deck.length>0) {
+                                                myhand.push(deck.take(randi(0,deck.length-1)));
+                                                hand_panel.reload;
+                                                world.save;
+                                            } else {print(red("EMPTY DECK"));}
+                                        }
                                     }
                                 }
                                 button {
@@ -1874,11 +3170,14 @@ route "game" {
                                     "background-color" : "gainsboro";
                                     text "SIDE";
                                     "onclick" : capture(){
-                                        Ptr deck = mydeck.SideCards;
-                                        if(deck.length>0) {
-                                            myhand.push(deck.take(randi(0,deck.length-1)));
-                                            hand_panel.reload;
-                                        } else {print(red("EMPTY SIDEDECK"));}
+                                        world.try_lock_forever_then {
+                                            Ptr deck = mydeck.SideCards;
+                                            if(deck.length>0) {
+                                                myhand.push(deck.take(randi(0,deck.length-1)));
+                                                hand_panel.reload;
+                                                world.save;
+                                            } else {print(red("EMPTY SIDEDECK"));}
+                                        }
                                     }
                                 }
                             }
@@ -1893,22 +3192,24 @@ route "game" {
                                     "border-radius" : "8px";
                                     "overflow-y" : "scroll";
                                     "overflow-x" : "scroll";
-                                    renderCard(card,~&hand_panel,false);
+                                    renderCard(card,~&hand_panel,1);
                                     button {
                                         standard_button_theme;
                                         "background-color" : "gainsboro";
                                         text "D";
                                         "onclick" : capture(
                                             js_do("event.stopPropagation()"),
-                                            string fcardptr ; js_lit(capture_ptr(cardptr))
+                                            Object icard ; cardptr;
                                         ){
-                                            Object icard = retrive_ptr(fcardptr);
-                                            Ptr shuf = mydeck.Cards;
-                                            shuf.push(icard);
-                                            for(int i=shuf.length-1;i>0;i--) {
-                                                shuf.swap(i,randi(0,i));
+                                            world.try_lock_forever_then {
+                                                Ptr shuf = mydeck.Cards;
+                                                shuf.push(icard);
+                                                for(int i=shuf.length-1;i>0;i--) {
+                                                    shuf.swap(i,randi(0,i));
+                                                }
+                                                myhand.erase_if(ncard => {ncard==cast_to(#ptr,icard)});
+                                                world.save;
                                             }
-                                            myhand.erase_if(ncard => {ncard==cast_to(#ptr,icard)});
                                             hand_panel.reload;
                                         };
                                     }
@@ -1918,24 +3219,39 @@ route "game" {
                                         text "SD";
                                         "onclick" : capture(
                                             js_do("event.stopPropagation()"),
-                                            string fcardptr ; js_lit(capture_ptr(cardptr))
+                                            Object icard ; cardptr,
                                         ){
-                                            Object icard = retrive_ptr(fcardptr);
-                                            Ptr shuf = mydeck.SideCards;
-                                            shuf.push(icard);
-                                            for(int i=shuf.length-1;i>0;i--) {
-                                                shuf.swap(i,randi(0,i));
+                                            world.try_lock_forever_then {
+                                                Ptr shuf = mydeck.SideCards;
+                                                shuf.push(icard);
+                                                for(int i=shuf.length-1;i>0;i--) {
+                                                    shuf.swap(i,randi(0,i));
+                                                }
+                                                myhand.erase_if(ncard => {ncard==cast_to(#ptr,icard)});
+                                                world.save;
                                             }
-                                            myhand.erase_if(ncard => {ncard==cast_to(#ptr,icard)});
                                             hand_panel.reload;
                                         };
                                     }
+
                                     "onclick" : capture(
-                                        string fcardptr ; js_lit(capture_ptr(cardptr))
+                                        Ptr cardstore ; &cardptr,
+                                        string ftarget ; js_do("return pick_target('.board_slot','data-slotptr');"),
                                     ){
-                                        Object icard = retrive_ptr(fcardptr);
-                                        myhand.erase_if(ncard => {ncard==cast_to(#ptr,icard)});
-                                        placing_card = icard;
+                                        world.try_lock_forever_then {
+                                            if(ftarget!="") {
+                                                Ptr target = retrive_ptr(ftarget);
+                                                if(is_live(*target)) {
+                                                    print(red("Board slot already occupied!"));
+                                                } else {
+                                                    *target = *cardstore;
+                                                    cardstore.remove;
+                                                    the_board.reload;
+                                                    emit_js("broadcast(\"RUN "+board_reload_behaviour+"\")");
+                                                    world.save;
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             });
@@ -1963,6 +3279,44 @@ route "game" {
                             "padding" : "8px";
                             text "Bones: 0" {text_one_theme;}
                         }
+
+                        div {
+                            "display" : "flex";
+                            "flex-direction" : "row";
+                            "gap" : "2px";
+                            button {
+                                standard_button_theme;
+                                "background-color" : "maroon";
+                                text "X";
+                                "onclick" : capture(
+                                    string ftarget ; js_do("return pick_target('.board_slot','data-slotptr');")
+                                ){
+                                    Ptr target = retrive_ptr(ftarget);
+                                    world.try_lock_forever_then {
+                                        *target = deadptr;
+                                    }
+                                    the_board.reload;
+                                    emit_js("broadcast(\"RUN "+board_reload_behaviour+"\")");
+                                };
+                            }
+                            button {
+                                standard_button_theme;
+                                "background-color" : "forestgreen";
+                                text "H";
+                                "onclick" : capture(
+                                    string ftarget ; js_do("return pick_target('.board_slot','data-slotptr');")
+                                ){
+                                    Ptr target = retrive_ptr(ftarget);
+                                    world.try_lock_forever_then {
+                                        Object card_ref = *target;
+                                        myhand.push(card_ref);
+                                        *target = deadptr;
+                                    }
+                                    the_board.reload;
+                                    emit_js("broadcast(\"RUN "+board_reload_behaviour+"\")");
+                                };
+                            }
+                        }
                     }
                 } else {
                     if(user.?Decks) {
@@ -1974,36 +3328,40 @@ route "game" {
                                 Object metadata = v;
                                 text metadata.MadeOn {"font-style" : "italic"; "font-weight" : "600"; "font-size" : "0.45rem";}
                                 "onclick" : capture(
-                                    string fdeckptr ; js_lit(capture_ptr(v))
+                                    Object retrived_deck ; v
                                 ){
-                                    ColCol deckpool = world.add(to_string(user.label,"Deck"));
-                                    Object retrived_deck = retrive_ptr(fdeckptr);
-                                    Object local_deck = deckpool.add(retrived_deck.label,TObject);
-                                    Ptr local_hand = deckpool.add("Hand",Object);
-                                        retrived_deck.Cards.retype(TObject);
-                                        retrived_deck.SideCards.retype(TObject);
-                                    local_deck.as(TObject) = retrived_deck.as(TObject);
-                                        retrived_deck.Cards.retype(Object);
-                                        retrived_deck.SideCards.retype(Object);
+                                    world.try_lock_forever_then {
+                                        class.try_lock_forever_then {
+                                            ColCol deckpool = world.add(to_string(user.label,"Deck"));
+                                            Object local_deck = deckpool.add(retrived_deck.label,TObject);
+                                            Ptr local_hand = deckpool.add("Hand",Object);
+                                                retrived_deck.Cards.retype(TObject);
+                                                retrived_deck.SideCards.retype(TObject);
+                                            local_deck.as(TObject) = retrived_deck.as(TObject);
+                                                retrived_deck.Cards.retype(Object);
+                                                retrived_deck.SideCards.retype(Object);
+                                        }
                                         local_deck.Cards.retype(Object);
                                         local_deck.SideCards.retype(Object);
                                         local_deck.Cards.cells((k,v)=>{v.label(k);});
                                         local_deck.SideCards.cells((k,v)=>{v.label(k);});
 
-                                    Ptr shuf = deadptr;
-                                    for(int s=0;s<2;s++) {
-                                        if(s==0) {
-                                            shuf = local_deck.Cards;
-                                        } else if(s==1) {
-                                            shuf = local_deck.SideCards;
-                                        }
-                                        for(int i=shuf.length-1;i>0;i--) {
-                                            shuf.swap(i,randi(0,i));
+                                        Ptr shuf = deadptr;
+                                        for(int s=0;s<2;s++) {
+                                            if(s==0) {
+                                                shuf = local_deck.Cards;
+                                            } else if(s==1) {
+                                                shuf = local_deck.SideCards;
+                                            }
+                                            for(int i=shuf.length-1;i>0;i--) {
+                                                shuf.swap(i,randi(0,i));
+                                            }
                                         }
                                     }
 
 
                                     the_world.reload;
+                                    emit_js("broadcast(\"RUN "+world_reload_behaviour+"\")");
                                 }
                             }
                         });
@@ -2017,23 +3375,25 @@ route "game" {
             sync_with_database;
             sync_world(get_cookie(current_request,"worldcode"));
             string ws_connect_behaviour = capture(
-                string s_classcode ; "[ANY]",
-                string s_guestid ; "[ANY]",
-                string s_worldcode ; "[ANY]"
+                string s_classcode ; js_capture("[ANY]"),
+                string s_guestid ; js_capture("[ANY]"),
+                string s_worldcode ; js_capture("[ANY]"),
             ){
                 if(s_classcode.length==0) {s_classcode="GLOBAL";}
                 sync_class(s_classcode);
                 sync_user_provide_cookie(s_guestid);
                 sync_world(s_worldcode);
-                if(!is_live(world)) {
+                if(is_live(world)) {
                     print("Unit ",unit_uid," entered world ",capture_ptr(world)," with cfd ",cfd);
-                    Ptr cfds = world[0]["CFDs"];        
+                    Ptr cfds = world[0]["CFDs"];   
                     cfds.try_lock_forever_then {
                         bool not_in = cfds.none(v => {v==cfd});
                         if(not_in) {
                             cfds.push(cfd);
                         }
                     }
+                } else {
+                    print(red("No live world to enter for worldcode "),s_worldcode);
                 }
                 page_root.reload;
             };

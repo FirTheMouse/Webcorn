@@ -121,7 +121,7 @@ async function run(ptr, ...captures) {
     captures = await Promise.all(captures);
 
     const body = [ptr, ...captures].join('@');
-
+    
     if(window.ws && window.ws.readyState === WebSocket.OPEN) {
         window.ws.send('RUN ' + body);
         return;
@@ -365,3 +365,52 @@ function postForm(fields) {
 }
 
 
+
+
+function pick_target(selector, attribute, color = 'green') {
+    return new Promise(resolve => {
+        const nodes = [...document.querySelectorAll(selector)];
+        if (nodes.length === 0) {
+            resolve('');
+            return;
+        }
+        const previous = nodes.map(node => ({
+            outline: node.style.outline,
+            cursor: node.style.cursor
+        }));
+        nodes.forEach(node => {
+            node.style.outline = '3px solid ' + color;
+            node.style.cursor = 'crosshair';
+        });
+        function finish(result) {
+            document.removeEventListener('click', handler, true);
+            document.removeEventListener('keydown', keyhandler, true);
+
+            nodes.forEach((node, i) => {
+                node.style.outline = previous[i].outline;
+                node.style.cursor = previous[i].cursor;
+            });
+
+            resolve(result);
+        }
+        function handler(e) {
+            const node = e.target.closest(selector);
+
+            if (!node) return;
+
+            e.preventDefault();
+            e.stopPropagation();
+
+            finish(node.getAttribute(attribute) || '');
+        }
+        function keyhandler(e) {
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
+                finish('');
+            }
+        }
+        document.addEventListener('click', handler, true);
+        document.addEventListener('keydown', keyhandler, true);
+    });
+}

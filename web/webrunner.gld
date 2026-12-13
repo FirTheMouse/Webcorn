@@ -256,11 +256,46 @@ while(0<1) {
                                 if(is_live(pointer)) {
                                     Node root = cast_to_Node(pointer);
                                     if(args.length>1) {
-                                        for(int a=1;(a+1)<args.length;a++) {
-                                            if(args.get(a)=="[VAR]") {
-                                                string escapedarg = escape_html(args.get(a+1));
-                                                root.children.get(a-1).value.getStr = escapedarg;
+                                        Node& argchildref = root.children.get(0);
+                                        Ptr argchild = &argchildref;
+                                        for(int a=1;a<args.length;a++) {
+                                            string arg = unescape_html(args[a]);
+                                            Node arg_n = *argchild;
+                                            bool please_dont_inc_argchild_if_var = false;
+                                            if(arg_n.type==label_to_type("EQUALS")){arg_n=arg_n.children.get(0); please_dont_inc_argchild_if_var = true;}
+                                            Ptr dptr = arg_n.value.data;
+
+                                            int typentag = arg_n.value.type;
+                                            string typen = L#typentag;
+                                            if(arg=="[VAR]") {
+                                                a++;
+                                                if(!please_dont_inc_argchild_if_var) {setsidx(argchild,getsidx(argchild)+1);}
+                                                arg = unescape_html(args[a]);
+                                            }  
+
+                                            int delimat = arg.find(':');
+                                            if(delimat>=0) {
+                                                string incoming_typen = arg.substr(0,delimat);
+                                                if(typen!=incoming_typen) {
+                                                    typen = incoming_typen;
+                                                    typentag = label_to_type(typen);
+                                                    arg_n.value.retype(typentag);
+                                                    dptr = arg_n.value.data;
+                                                }
+                                                arg = arg.substr(delimat+1);
                                             }
+                                            
+                                            if(typen=="string") {
+                                                *dptr = arg;
+                                            } else if(typen=="int") {
+                                                *dptr = stoi(arg);
+                                            } else if(is_type_immutable_YAPA(typentag)){
+                                                *dptr = retrive_ptr(arg);
+                                            } else {
+                                                arg = "*retrive_ptr('"+capture_ptr(dptr)+"') = "+arg;
+                                                compile_and_run_local(arg);
+                                            }
+                                            setsidx(argchild,getsidx(argchild)+1);
                                         }
                                     }
                                     ctx_source = "go";
@@ -294,6 +329,14 @@ while(0<1) {
 
         //print("Req:\n",req);
 
+        if(req.find("\r\n")<0) {
+            if(log_verbosity>1) {tstop("request_timer");}
+            response = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n";
+            write(cfd, response);
+            unit_setindex(0);
+            cfd = 0;
+            continue;
+        }
         string first_line = req.substr(0, req.find("\r\n"));
         method = first_line.substr(0, first_line.find(" "));
 
@@ -592,19 +635,72 @@ while(0<1) {
                             if(is_live(pointer)) {
                                 Node root = cast_to_Node(pointer);
                                 int rootclen = root.children.length;
+
+
                                 if(args.length>1) {
-                                    for(int a=1;(a+1)<args.length;a++) {
-                                        if(args.get(a)=="[VAR]") {
-                                            string escapedarg = escape_html(args.get(a+1));
-                                            int aback = a-1;
-                                            if(rootclen>aback) {
-                                                root.children.get(aback).value.getStr = escapedarg;
-                                            } else {
-                                                print(red("arg ",a," is out of bounds (",rootclen,") for capture at ",src," some arg includes @ it should not"));
-                                            }
+
+                                    Node& argchildref = root.children.get(0);
+                                    Ptr argchild = &argchildref;
+                                    if(true) {
+                                    for(int a=1;a<args.length;a++) {
+                                        string arg = unescape_html(args[a]);
+                                        if(getsidx(argchild)>=root.children.length) {
+                                            print(red("Argchild out of bounds!"));
+                                            continue;
                                         }
+                                        Node arg_n = *argchild;
+                                        bool please_dont_inc_argchild_if_var = false;
+                                        if(arg_n.type==label_to_type("EQUALS")){arg_n=arg_n.children.get(0); please_dont_inc_argchild_if_var = true;}
+                                        Ptr dptr = arg_n.value.data;
+
+                                        int typentag = arg_n.value.type;
+                                        string typen = L#typentag;
+                                        if(arg=="[VAR]") {
+                                            a++;
+                                            if(!please_dont_inc_argchild_if_var) {setsidx(argchild,getsidx(argchild)+1);}
+                                            arg = unescape_html(args[a]);
+                                        }  
+
+                                        int delimat = arg.find(':');
+                                        if(delimat>=0) {
+                                            string incoming_typen = arg.substr(0,delimat);
+                                            if(typen!=incoming_typen) {
+                                                typen = incoming_typen;
+                                                typentag = label_to_type(typen);
+                                                arg_n.value.retype(typentag);
+                                                dptr = arg_n.value.data;
+                                            }
+                                            arg = arg.substr(delimat+1);
+                                        }
+                                        
+                                        if(typen=="string") {
+                                            *dptr = arg;
+                                        } else if(typen=="int") {
+                                            *dptr = stoi(arg);
+                                        } else if(is_type_immutable_YAPA(typentag)){
+                                            *dptr = retrive_ptr(arg);
+                                        } else {
+                                            arg = "*retrive_ptr('"+capture_ptr(dptr)+"') = "+arg;
+                                            compile_and_run_local(arg);
+                                        }
+                                        setsidx(argchild,getsidx(argchild)+1);
+                                    }
                                     }
                                 }
+
+                                // if(args.length>1) {
+                                //     for(int a=1;(a+1)<args.length;a++) {
+                                //         if(args.get(a)=="[VAR]") {
+                                //             string escapedarg = escape_html(args.get(a+1));
+                                //             int aback = a-1;
+                                //             if(rootclen>aback) {
+                                //                 root.children.get(aback).value.getStr = escapedarg;
+                                //             } else {
+                                //                 print(red("arg ",a," is out of bounds (",rootclen,") for capture at ",src," some arg includes @ it should not"));
+                                //             }
+                                //         }
+                                //     }
+                                // }
 
                                 if(log_verbosity>1) {tstart("executing_run_root");}
                                 ctx_source = "go";
