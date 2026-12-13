@@ -1,0 +1,583 @@
+// Provisional help handlers for Acorn/GDSL.
+// Import before the program with ## compile_and_run(read_file("help.gld")); ##
+// Written from the example projects, developer explanations and runtime probes.
+// For acorn(8): named topics and helping handlers; existing execution handlers are untouched.
+// Read this file directly for the full index, or use help("gdsl") / help(gdsl_help).
+
+// Named conceptual help topics.
+add_help_message("gdsl", "GDSL provisional help
+
+Named topics: help(\"gdsl\"), help(\"memory\"), help(\"locking\"),
+help(\"aggregates\"), help(\"debugging\"), help(\"serialization\"),
+help(\"strings\"), help(\"iteration\"), help(\"extensions\").
+
+Types: help(Ptr), help(Collection), help(Object), help(TObject),
+help(Record), help(string), help(duck), help(ColCol), help(ColColCol).
+
+For a variable p, try help(p.put(\"key\",1)), help(p.get(0)),
+help(p.length), help(p.has(\"key\")), help(p.cells((k,v)=>{print(k,v);})).
+
+Help may evaluate subexpressions to discover runtime types.
+This module is provisional; read help.gld for all entries.");
+
+add_help_message("memory", "Acorn memory model
+
+A Col is columnar storage; a ColCol contains columns, and a ColColCol
+contains groups of columns (a subunit). Columns can have different lengths
+and types. Ptrs address memory, and a variable's Dataptr addresses its storage.
+
+Try print_col(&v) for variable storage, print_col(p) for a pointer's target,
+and dump_subunit(sub,true) for an overview of a subunit in printout.txt.
+See help(Ptr), help(ColCol), help(ColColCol), and help(\"locking\").");
+
+add_help_message("locking", "Preparing memory for concurrent access
+
+All things start locked on construction. Construction itself acquires a lock.
+.clear_all_locks clears locks when preparing a region for concurrent access,
+on initialization or loading. See init.gld scripts for this pattern.
+
+Do not clear locks to bypass active synchronization. The try_lock_forever_then
+and try_read_forever_then scopes acquire exclusive and shared locks respectively.
+Attempting to acquire a construction lock again can wait indefinitely.");
+
+add_help_message("aggregates", "Aggregate types
+
+Ptr and Object use reference-oriented semantics. Collection and TObject
+use value-oriented assignment and content serialization. Conversion between
+reference and value counterparts may preserve the underlying pointer.
+Record preserves destination storage-position types during whole-record
+assignment, whereas TObject can adopt incoming field types.
+
+See help(Ptr), help(Collection), help(Object), help(TObject), help(Record).
+Ownership and recycling are still evolving.");
+
+add_help_message("debugging", "Debugging GDSL and Acorn
+
+DEBUG_ROOT; displays the node tree during compilation.
+DEBUG_ROOT_X(mask) inspects the root at execution time.
+DEBUG_NODE_X(expr) evaluates and inspects an expression.
+print(IV#v) inspects the Value of a single variable.
+print_col(&v) inspects the storage of v; print_col(p) inspects p's destination.
+dump_subunit(sub,true) clears and writes printout.txt; false appends.
+
+Help may evaluate subexpressions to discover their runtime types.");
+
+add_help_message("serialization", "Text representation
+
+Collection and TObject serialize contents with to_string; Ptr and Object
+serialize address coordinates. from_string reconstructs data from text.
+The representation is not always JSON: keyed collections and pointer addresses
+are possible. Do not assume duplicate keys or pointer cache context round-trip
+without testing the particular use case.");
+
+add_help_message("strings", "String operations
+   Strings can span multiple source lines and preserve newlines.
+
+   string s = 'oak pine oak';
+
+   help(s.length);
+   help(s.substr(4,4));
+   help(s.slice(4,8));
+   help(s.starts('oak'));
+   help(s.ends('oak'));
+   help(split_str(s,' '));
+   help(s.split(' ',part=>{print(part);}));
+
+   s.find('pine') returns 4.
+   s.find('missing') returns -1.");
+
+add_help_message("iteration", "Column traversal
+   Ptr int p = [1,2,3,4];
+
+   p.do((v,i)=>{print(i,': ',v);});
+   p.cells((k,v)=>{print(k,': ',v);});
+   p.filter(v=>v>2);
+
+   filter and erase_if modify the addressed column in place.
+   Aliases see the changes.
+   every, some and none test predicates.");
+
+add_help_message("extensions", "Extending GDSL
+   A construct may have different handlers in different stages.
+
+   Registration blocks use ## ... ## and can register new names
+   or extend existing registered node types.
+
+   Use DEBUG_NODE_X(expr,0) to find a resolved node name.
+   See web/twigsnap.gld for examples of stage-based extensions.
+
+   Import modules using compile_and_run(read_file(path)) in a
+   registration block. Import before using the new constructs.");
+
+##
+register gdsl_help
+
+// INDEX
+
+"gdsl_help" { in helping { resolve_help_message(
+"GDSL provisional help
+
+Named topics: help(\"gdsl\"), help(\"memory\"), help(\"locking\"),
+help(\"aggregates\"), help(\"debugging\"), help(\"serialization\"),
+help(\"strings\"), help(\"iteration\"), help(\"extensions\").
+
+Types: help(Ptr), help(Collection), help(Object), help(TObject),
+help(Record), help(string), help(duck), help(ColCol), help(ColColCol).
+
+For a variable p, try help(p.put(\"key\",1)), help(p.get(0)),
+help(p.length), help(p.has(\"key\")), help(p.cells((k,v)=>{print(k,v);})).
+
+Help may evaluate subexpressions to discover runtime types.
+This module is provisional; read help.gld for all entries."
+);}}
+
+// TYPES AND MEMORY
+
+"ptr" { in helping { resolve_help_message(
+"Ptr [element type]
+   Ptr addresses Acorn memory.
+   Ptr int p = [1,2]; Ptr int q = p; q[0] = 9; changes the shared destination.
+   print_col(p) inspects the destination; print_col(&p) inspects the storage of p itself.
+   Use help(Collection) for the value-copying counterpart."
+);}}
+
+"collection" { in helping { resolve_help_message(
+"Collection [element type]
+   Collection is a value-oriented column type.
+   Collection int a = [1,2]; Collection int b = a; b[0] = 9; leaves a unchanged.
+   to_string(a) serializes contents, not the address.
+   A conversion from Ptr is not necessarily a copy; check aliasing when converting."
+);}}
+
+"Object" { in helping { resolve_help_message(
+"Object
+   Reference-oriented heterogeneous aggregate with named fields.
+   Object a = Object(n:1); Object b = a; b.n = 9; changes a.n as well.
+   Use TObject for value-copying assignment and content serialization."
+);}}
+
+"TObject" { in helping { resolve_help_message(
+"TObject
+   Value-oriented heterogeneous aggregate.
+   TObject a = {n:1}; TObject b = a; b.n = 9; leaves a.n unchanged.
+   to_string(a) emits a JSON-like representation.
+   Whole-object assignment can adopt incoming field types; direct field assignment is a different operation.
+   See help(Record)."
+);}}
+
+"Record" { in helping { resolve_help_message(
+"Record
+   Value-copying aggregate that preserves existing destination storage-position types
+   on whole-record assignment, coercing incoming values.
+   Record a = Record(n:1); Record b = Record(n:2.5); a = b; leaves a.n an int with value 2.
+   TObject adopts the incoming float. Record printing is not implemented in this build."
+);}}
+
+"string" { in helping { resolve_help_message(
+"string
+   Mutable YAPA type: assignment copies contents rather than simply sharing a reference.
+   String literals can span multiple source lines and preserve newlines.
+   String data is stored in character columns. Use print_col(&s) to inspect the storage of a string variable."
+);}}
+
+"duck" { in helping { resolve_help_message(
+"duck
+   Supports runtime type discovery. A value and its resolved operation may change type during execution.
+   Use DEBUG_NODE_X(expr) or print(IV#v) to inspect an expression or variable after evaluation.
+   Help may evaluate subexpressions to discover the actual operation."
+);}}
+
+"colcol" { in helping { resolve_help_message(
+"ColCol
+   Collection of columns. Columns can have different types and lengths; this is not necessarily a rectangular table.
+   Example: ColCol t = sub.add(\"Tasks\"); Ptr int p = t.add(int,\"Status\");
+   Use dump_subunit to inspect the containing subunit."
+);}}
+
+"colcolcol" { in helping { resolve_help_message(
+"ColColCol
+   Represents a subunit containing collections of columns.
+   Example: ColColCol sub = usubunits.add(\"data.gsu\"); ColCol t = sub.add(\"Tasks\");
+   Prepare concurrent memory with sub.clear_all_locks during init or loading; use sub.save to persist."
+);}}
+
+"AMPERSAND_unary" { in helping { resolve_help_message(
+"Ptr &v
+   Returns the Dataptr of the Value associated with v.
+   For a Ptr variable p, p is the destination reference, while &p addresses the stored reference.
+   Compare print_col(p) and print_col(&p)."
+);}}
+
+"TSCOPE" { in helping { resolve_help_message(
+"{ scope }
+{ name: value }
+   Braces are context-sensitive: a scope may be attached to a construct,
+   or braces in an expression can form a TObject literal. Example: TObject a = {n:1};
+   Use DEBUG_NODE_X or DEBUG_ROOT to inspect ambiguous syntax."
+);}}
+
+// STRING OPERATIONS
+
+"string_LENGTH" { in helping { resolve_help_message(
+"int string.length
+   Returns the length of the string.
+   This is a property, not a method."
+);}}
+
+"string_STARTS" { in helping { resolve_help_message(
+"bool string.starts(string prefix)
+   Tests whether the string begins with prefix."
+);}}
+
+"string_ENDS" { in helping { resolve_help_message(
+"bool string.ends(string suffix)
+   Tests whether the string ends with suffix."
+);}}
+
+"string_SUBSECT" { in helping { resolve_help_message(
+"string string.substr(int start)
+string string.substr(int start, int length)
+   Returns a substring starting at the zero-based position start.
+   If length is omitted, continues to the end of the string.
+
+   'abcdef'.substr(2,3) gives 'cde'."
+);}}
+
+"string_SLICE" { in helping { resolve_help_message(
+"string string.slice(int start, int end)
+   Returns a substring from start up to, but not including, end.
+
+   'abcdef'.slice(2,5) gives 'cde'.
+
+   Unlike substr, the second argument is an end position,
+   not a length."
+);}}
+
+"split_str" { in helping { resolve_help_message(
+"Ptr string split_str(string text, string delimiter)
+   Splits text into a column of strings.
+
+   Ptr string parts = split_str('a,b,c',',');"
+);}}
+
+"string_SPLIT_EXPR" { in helping { resolve_help_message(
+"string string.split(string delimiter, expr callback)
+   Calls the expression for each part of the string.
+   The callback can receive the part and its zero-based index.
+
+   s.split(',',(part,i)=>{print(i,': ',part);});
+
+   Returns the original string.
+   Use split_str to obtain a column."
+);}}
+
+// COLUMN OPERATIONS
+
+"Ptr_PUT" { in helping { resolve_help_message(
+"Ptr.put(string key, T value)
+   Appends a keyed cell, even if the key already exists.
+   For replacement of an existing key, use p[key] = value. Duplicate keys are supported."
+);}}
+
+"Ptr_GET" { in helping { resolve_help_message(
+"T Ptr.get(int index)
+T Ptr.get(string key)
+   Retrieves a cell. To access its data pointer use &p.get(key).
+   For example, (&p.get(key)).remove removes that cell.
+   Duplicate keys may exist; do not assume key lookup enumerates them all."
+);}}
+
+"Ptr_IDXGET" { in helping { resolve_help_message(
+"Ptr[int index]
+Ptr[string key]
+   Accesses an entry. p[key] = value is the replacement pattern, whereas p.put(key,value) appends.
+   Use p.length for ordinary positional traversal of a dense column."
+);}}
+
+"Ptr_HAS" { in helping { resolve_help_message(
+"bool Ptr.has(string key)
+   Checks for an existing key. Useful before choosing between p[key] = value and p.put(key,value)."
+);}}
+
+"Ptr_PUSH" { in helping { resolve_help_message(
+"Ptr.push(T value)
+   Appends a value without specifying a key. To append with a key, use p.put(key,value)."
+);}}
+
+"Ptr_LENGTH" { in helping { resolve_help_message(
+"int Ptr.length
+   Reports column length.
+   In a dense column, for(int i=0;i<p.length;i++) { print(p.get(i)); } visits the entries.
+   Do not assume the length guarantees every storage slot is live after removal."
+);}}
+
+"Ptr_REMOVE" { in helping { resolve_help_message(
+"Ptr.remove
+   Removes the cell addressed by the receiver.
+   Example: (&p.get(key)).remove; removes a cell from p.
+   Removal can leave reusable slots; do not assume saved pointers to removed cells remain valid."
+);}}
+
+"Ptr_SWAP" { in helping { resolve_help_message(
+"void Ptr.swap(int a, int b)
+   Swaps entries at the two positions in the addressed column.
+
+   p.swap(0,1);"
+);}}
+
+"Ptr_POP" { in helping { resolve_help_message(
+"void Ptr.pop()
+   Removes the last entry in the addressed column.
+   Check that the column is not empty before calling."
+);}}
+
+"Ptr_TAKE" { in helping { resolve_help_message(
+"T Ptr.take(int index)
+   Removes the entry at index and returns its value
+   (element type T).
+
+   Ptr int p = [1,2,3];
+   int v = p.take(1);
+
+   Subsequent entries can shift positions."
+);}}
+
+// COLUMN ITERATION
+
+"Ptr_CELLS_EXPR" { in helping { resolve_help_message(
+"Ptr.cells(expr callback)
+   Visits cells with key and value arguments.
+   Example: p.cells((k,v)=>{ print(k,v); });
+   This pattern is used for rendering keyed data in the Cards project."
+);}}
+
+"Ptr_ITER_EXPR" { in helping { resolve_help_message(
+"void Ptr.do(expr callback)
+   Iterates over the values in the addressed column.
+   The callback can receive the value and its index.
+
+   p.do((v,i)=>{print(i,': ',v);});
+
+   Use cells to receive keys and values instead."
+);}}
+
+"Ptr_FILTER" { in helping { resolve_help_message(
+"Ptr Ptr.filter(expr predicate)
+   Keeps values for which the expression is true and returns
+   a Ptr to the same column.
+
+   Modifies the column in place, unlike JavaScript filter.
+
+   p.filter(v=>v>2);
+
+   Changes are visible through other Ptrs to the same column."
+);}}
+
+"Ptr_ERASE_IF" { in helping { resolve_help_message(
+"Ptr Ptr.erase_if(expr predicate)
+   Removes values for which the expression is true and returns
+   a Ptr to the same column.
+
+   Modifies the column in place.
+
+   p.erase_if(v=>v==0);"
+);}}
+
+"Ptr_EVERY" { in helping { resolve_help_message(
+"bool Ptr.every(expr predicate)
+   Tests whether every value satisfies the predicate.
+
+   p.every(v=>v>0);"
+);}}
+
+"Ptr_SOME" { in helping { resolve_help_message(
+"bool Ptr.some(expr predicate)
+   Tests whether any value satisfies the predicate.
+
+   p.some(v=>v==2);"
+);}}
+
+"Ptr_NONE" { in helping { resolve_help_message(
+"bool Ptr.none(expr predicate)
+   Tests whether no value satisfies the predicate.
+
+   p.none(v=>v==0);"
+);}}
+
+// SUBUNITS AND PERSISTENCE
+
+"ColCol_ADD" { in helping { resolve_help_message(
+"Ptr ColCol.add(type, string name)
+   Creates a typed column in a ColCol.
+   Example: Ptr int p = t.add(int,\"Status\");
+   Newly constructed memory starts locked."
+);}}
+
+"ColColCol_ADD" { in helping { resolve_help_message(
+"ColCol ColColCol.add(string name)
+   Creates a named ColCol in a subunit.
+   Example: ColCol t = sub.add(\"Tasks\");
+   Newly constructed memory starts locked."
+);}}
+
+"ColCol_IDXGET" { in helping { resolve_help_message(
+"ColCol[string name]
+   Retrieves a column in a ColCol. Example: Ptr int p = t[\"Status\"];"
+);}}
+
+"ColColCol_IDXGET" { in helping { resolve_help_message(
+"ColColCol[string name]
+   Retrieves a ColCol in a subunit. Example: ColCol t = sub[\"Tasks\"];"
+);}}
+
+"ColColCol_CLEAR_ALL_LOCKS" { in helping { resolve_help_message(
+"ColColCol.clear_all_locks
+   All things start locked on construction. .clear_all_locks clears locks in the region
+   when preparing it for concurrent access, on initialization or loading.
+   See init.gld examples. Do not use this to bypass active synchronization on shared memory."
+);}}
+
+"ColColCol_SAVE" { in helping { resolve_help_message(
+"ColColCol.save
+   Persists the subunit. See init.gld scripts and mutation handlers in Cards for usage.
+   Locking and saving are separate concerns."
+);}}
+
+// LOCKING
+
+"Ptr_TRY_LOCK_FORVER_THEN" { in helping { resolve_help_message(
+"Ptr.try_lock_forever_then { scope }
+   Acquires an exclusive lock and executes the scope.
+   All things start locked on construction; initialize locks before attempting concurrent access.
+   Attempting to reacquire a construction lock can wait indefinitely."
+);}}
+
+"ColCol_TRY_LOCK_FORVER_THEN" { in helping { resolve_help_message(
+"ColCol.try_lock_forever_then { scope }
+   Acquires an exclusive lock on the ColCol and executes the scope.
+   Initialize the region for concurrent access with clear_all_locks first. See Cards for mutation patterns."
+);}}
+
+"Ptr_TRY_READ_FORVER_THEN" { in helping { resolve_help_message(
+"Ptr.try_read_forever_then { scope }
+   Acquires a shared/read lock and executes the scope.
+   Initialize locks when preparing memory for concurrent access.
+   Do not use a read lock as permission to mutate shared data."
+);}}
+
+"ColCol_TRY_READ_FORVER_THEN" { in helping { resolve_help_message(
+"ColCol.try_read_forever_then { scope }
+   Acquires a shared/read lock on the ColCol and executes the scope.
+   Initialize locks when preparing memory for concurrent access."
+);}}
+
+// DEBUGGING
+
+"INFO_VALUE" { in helping { resolve_help_message(
+"IV#v
+   Inspects the Value of a single variable, not an arbitrary expression.
+   Example: print(IV#v);
+   It exposes type and storage information. For expressions use DEBUG_NODE_X(expr)."
+);}}
+
+"print_col" { in helping { resolve_help_message(
+"void print_col(Ptr p)
+   Inspects the column addressed by p.
+   Use print_col(&v) to see variable storage, or print_col(p) to see where a Ptr goes.
+   For Ptr p = &v; both print_col(p) and print_col(&v) inspect the same destination."
+);}}
+
+"dump_subunit" { in helping { resolve_help_message(
+"void dump_subunit(ColColCol sub, bool clear)
+   Writes a memory dump to printout.txt. true clears old output; false appends.
+   Inspect named pools, columns, tags, element sizes, cells, locks and generations."
+);}}
+
+"DEBUG_NODE_X" { in helping { resolve_help_message(
+"DEBUG_NODE_X(expr)
+DEBUG_NODE_X(expr, int vrb)
+   Evaluates and inspects a specific expression.
+   The optional integer verbosity mask selects fields; 0 is a compact tree,
+   270008320 enables values, value pointers and data. Evaluation may have side effects."
+);}}
+
+"DEBUG_ROOT_X" { in helping { resolve_help_message(
+"DEBUG_ROOT_X(int vrb)
+   Dumps the program node tree at execution time. Use 0 for a compact tree.
+   Plain DEBUG_ROOT; prints the tree during compilation; useful for understanding parsing and precedence."
+);}}
+
+// SERIALIZATION
+
+"to_string" { in helping { resolve_help_message(
+"string to_string(any value)
+   Converts a value to text. Collection and TObject serialize contents; Ptr and Object serialize address coordinates.
+   The format is not always JSON (keyed arrays and pointers are possible)."
+);}}
+
+"from_string" { in helping { resolve_help_message(
+"from_string(string text)
+   Reconstructs data from textual form. Try Collection int a = from_string(\"[1,2]\");
+   Do not assume perfect round-tripping of duplicate keys or pointer cache context; test before using it for persistence."
+);}}
+
+// COMPILATION AND FILE OPERATIONS
+
+"compile" { in helping { resolve_help_message(
+"Node compile(string source)
+   Compiles source and returns the root Node without executing
+   the resulting program.
+
+   Compilation itself may run registration blocks.
+
+   Node n = compile('print(123);');
+   execut(n);"
+);}}
+
+"compile_and_run" { in helping { resolve_help_message(
+"void compile_and_run(string source)
+   Compiles and executes source.
+   Useful for importing GDSL modules.
+
+   Put compile_and_run(read_file('help.gld'));
+   inside a registration block."
+);}}
+
+"read_file" { in helping { resolve_help_message(
+"string read_file(string path)
+   Reads the contents of a file into a string.
+   Relative paths are relative to the process working directory."
+);}}
+
+"list_files_in_directory" { in helping { resolve_help_message(
+"Ptr string list_files_in_directory(string path)
+   Lists directory entries as strings.
+
+   list_files_in_directory('.').do(name=>{
+       print(name);
+   });"
+);}}
+
+"HASH_unary" { in helping { resolve_help_message(
+"int #name
+   Obtains the registered numeric ID for a name,
+   such as #PLUS or #int.
+
+   Useful when inspecting or manipulating node types.
+
+   labels(#PLUS) gives 'PLUS'."
+);}}
+
+"labels" { in helping { resolve_help_message(
+"string labels(int id)
+   Returns the label associated with a registered numeric ID.
+   For example, labels(ctx.node.type) in a stage handler."
+);}}
+
+##
+
+string arg_helptopic = unit_get_arg("--topic=");
+string arg_helpcode = unit_get_arg("--help=");
+if(arg_helptopic.length!=0) {compile_and_run_local('help("'+arg_helptopic+'");');}
+else if(arg_helpcode.length!=0) {compile_and_run_local('help('+arg_helpcode+');');} 
+else if(unit_has_arg("--help")){help(gdsl_help);}

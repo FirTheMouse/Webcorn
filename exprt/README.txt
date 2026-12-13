@@ -13,24 +13,29 @@ For running webcorn (./acorn)
     --units : how many units to startup, this is needed for Webcorn
     --init : restart in an init.gld that has this
     --verbosity=[0-3] : prints to terminal each request and startup with varying information
+    --help=
 
 Example normal run:
 
 ./acorn [flags] < [source]
 like:
 ./acorn --project=web/testing/ --units=4 < web/webcorn.gld
+Or for help queries:
+./acorn --help < help.gld
+./acorn --help=Ptr < help.gld
+./acorn --topic=locking < help.gld
 
 
 Useful:
 
 DEBUG_ROOT_X_[VERBOSE or BRIEF] can be inserted into a program to give a nodenet dump of its scope.
 DEBUG_NODE_X(expr) is a more targeted version.
+dump_subunit([sub],[true/false, true to clear false to append]) and check printout.txt
 
 Ternery expressions need to be wrapped in parens (x?y:x).
 Nonexistent methods will add a field, obj.prop creates.
 Always double check the precdence of expressions.
 Use uscw to log every execution and urcw to stop it if you are getting a silent crash.
 .put does not replace, use [] = for that, things suppourt multiple entries with the same key.
-
-
-
+All things start locked on consturction, .clear_all_locks will clear them all when preparing memory for concurrent access. you can see this pattern in init.gld scripts.
+Strings are multiline by default and preserve their newlines.
