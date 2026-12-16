@@ -6,10 +6,17 @@
 
 int main(int argc, char* argv[]) {
     try {
+        #ifndef _WIN32
+            signal(SIGPIPE, SIG_IGN);
+        #endif
+
         auto* acorn = new Acorn::Webcorn_Core();
 
         for(int i = 1; i < argc; i++) {
             acorn->uargs << std::string(argv[i]);
+            if(std::string_view(argv[i]) == "--fatal-errors") {
+                Acorn::ERROR_FATAL.store(true, std::memory_order_relaxed);
+            }
         }
 
         std::string source(

@@ -34,8 +34,9 @@ dump_subunit([sub],[true/false, true to clear false to append]) and check printo
 
 Ternery expressions need to be wrapped in parens (x?y:x).
 Nonexistent methods will add a field, obj.prop creates.
-Always double check the precdence of expressions.
 Use uscw to log every execution and urcw to stop it if you are getting a silent crash.
 .put does not replace, use [] = for that, things suppourt multiple entries with the same key.
 All things start locked on consturction, .clear_all_locks will clear them all when preparing memory for concurrent access. you can see this pattern in init.gld scripts.
 Strings are multiline by default and preserve their newlines.
+There's all the standard C style bitwise operators, be careful with decimal literals and |, since they parse as Ptrs without a space.
+

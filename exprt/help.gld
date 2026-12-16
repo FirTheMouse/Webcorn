@@ -1,5 +1,5 @@
 // Provisional help handlers for Acorn/GDSL.
-// Import before the program with ## compile_and_run(read_file("help.gld")); ##
+// Import before the program with ## compile_and_run_local(read_file("help.gld")); ##
 // Written from the example projects, developer explanations and runtime probes.
 // For acorn(8): named topics and helping handlers; existing execution handlers are untouched.
 // Read this file directly for the full index, or use help("gdsl") / help(gdsl_help).
@@ -9,7 +9,8 @@ add_help_message("gdsl", "GDSL provisional help
 
 Named topics: help(\"gdsl\"), help(\"memory\"), help(\"locking\"),
 help(\"aggregates\"), help(\"debugging\"), help(\"serialization\"),
-help(\"strings\"), help(\"iteration\"), help(\"extensions\").
+help(\"strings\"), help(\"iteration\"), help(\"extensions\"), help(\"errors\"),
+help(\"native\"), help(\"jitthis\").
 
 Types: help(Ptr), help(Collection), help(Object), help(TObject),
 help(Record), help(string), help(duck), help(ColCol), help(ColColCol).
@@ -107,7 +108,44 @@ add_help_message("extensions", "Extending GDSL
    See web/twigsnap.gld for examples of stage-based extensions.
 
    Import modules using compile_and_run(read_file(path)) in a
-   registration block. Import before using the new constructs.");
+   registration block. Import before using the new constructs."
+);
+
+add_help_message("errors", "Error handling and testing
+
+   GDSL errors normally interrupt the affected pass rather than
+   terminate the process. Errors accumulate diagnostic information
+   as they propagate before being caught by a nodenet pass.
+
+   assert raises an ordinary GDSL error on a false expression.
+   error_fatality(true) makes caught errors terminate the process.
+   The setting is shared across all units.
+
+   --fatal-errors
+       Enables error fatality before compilation.
+       Can be overridden at runtime with error_fatality.
+
+   --errorpath=path
+       Writes individual error reports into numbered directories.
+       The directory is cleared when error reporting is first initialized.
+       Use a dedicated directory for each process.
+
+       msg.txt: Error message and propagation chain.
+       enriched.txt: Error with node, pass, stage and source context.
+       naked.txt: Enriched error with ANSI colors stripped.
+       pos.txt: Source extent, when available.
+
+   Example:
+   ./acorn --fatal-errors --errorpath=./errors < test.gld
+
+   A caught fatal error exits with status 1.
+   Without fatality, execution may finish with status 0 despite
+   encountering recoverable errors.
+
+   See help(assert), help(error_fatality), and help(\"debugging\")."
+);
+
+
 
 ##
 register gdsl_help
@@ -119,7 +157,7 @@ register gdsl_help
 
 Named topics: help(\"gdsl\"), help(\"memory\"), help(\"locking\"),
 help(\"aggregates\"), help(\"debugging\"), help(\"serialization\"),
-help(\"strings\"), help(\"iteration\"), help(\"extensions\").
+help(\"strings\"), help(\"iteration\"), help(\"extensions\"),  help(\"errors\").
 
 Types: help(Ptr), help(Collection), help(Object), help(TObject),
 help(Record), help(string), help(duck), help(ColCol), help(ColColCol).
@@ -574,6 +612,272 @@ DEBUG_NODE_X(expr, int vrb)
    For example, labels(ctx.node.type) in a stage handler."
 );}}
 
+// ERROR HANDLING
+
+"assert" { in helping { resolve_help_message(
+"void assert(any expression, optional string message)
+   Raises an ordinary GDSL error if expression is false
+   according to GDSL truthiness.
+
+   If no message is provided, defaults to 'Assert failed'.
+
+   assert(2+2==4);
+   assert(false,'Unexpected result');
+
+   The normal error propagation and recovery mechanisms apply.
+   Use error_fatality(true) to make failed assertions fatal.
+
+   See help(error_fatality) and help(\"errors\")."
+);}}
+
+"error_fatality" { in helping { resolve_help_message(
+"bool error_fatality(optional bool enable_or_disable)
+   Returns the current error fatality state.
+   If an argument is provided, sets the state and returns
+   the resulting value.
+
+   error_fatality();       Queries the current state.
+   error_fatality(true);   Enables fatal error handling.
+   error_fatality(false);  Restores normal error recovery.
+
+   Fatality is process-wide and affects all units.
+   Fatal errors terminate the process with exit status 1
+   after normal error reporting has taken place.
+
+   --fatal-errors enables fatality before compilation,
+   but the state may still be changed at runtime.
+
+   See help(assert) and help(\"errors\")."
+);}}
+
+##
+
+
+add_help_message("native", "Native code generation and execution (experimental)
+
+   native { ... } returns an Object containing Code and Frame.
+   It visits the attached scope in the interpreting (I) stage;
+   it does not execute the statements as normal GDSL code.
+   The I-handlers are the compiler, and can be written in GDSL.
+   Register them before invoking native. There is no built-in ISA
+   emitter supplied by this interface. The executing (X) stage
+   remains the normal interpreter.
+
+   Code: Collection int, initially intended for machine instructions.
+   Frame: ordered collection of logical Value handles gathered from
+   the scope. Use the actual ordering, never guess slot numbers.
+   Frame entries may include locals, literals and temporaries.
+   ctx.out is the native Object inside I-handlers, including nested
+   interpret calls. Treat it as a borrowed reference.
+
+   Object r = native { x=x+y; };
+   // Finish the instruction stream using your emitter (ret, padding).
+   jitthis(r.Code,r.Frame);
+
+   native alone does not supply a return instruction or implement
+   the semantics of unsupported nodes. The emitter must do that.
+   Compile once, update input variables and call jitthis repeatedly.
+   Do not assume a native construct re-entered in a loop is cached
+   or starts with empty Code; explicitly manage compilation state.
+
+   See help(\"jitthis\"), help(\"native_frame\"), help(\"native_isa\"),
+   help(\"native_handlers\"), help(\"native_example\"),
+   help(\"native_performance\"), help(\"native_platforms\").");
+
+add_help_message("jitthis", "int jitthis(Collection int code, optional frame)
+
+   Executes raw machine instructions for the host ISA and returns a
+   signed 32-bit int. Code is a column of 4-byte integers, not a
+   list of individual byte values. Pack four bytes per word in the
+   order they will appear in host memory. On little-endian x86-64,
+   the first byte is the low 8 bits of the first integer.
+
+   // x86-64 only: mov eax,42; ret; nop; nop
+   Collection int code=[0x00002AB8,0x9090C300];
+   print(jitthis(code)); // 42
+
+   With frame, the machine routine receives a void** argument.
+   Without frame, it receives no argument. Use the host ABI.
+   The bridge resolves frame entries immediately before the call.
+   Code must return normally, preserve nonvolatile registers, balance
+   the stack and respect the calling convention. Initialize the
+   return register if the returned integer matters.
+
+   No instruction validation, sandboxing or automatic fallback is
+   implied. Native instructions run with Acorn process permissions.
+   Invalid instructions, addresses or ABI use can crash or corrupt
+   Acorn. Only execute trusted code. See help(\"native_frame\").");
+
+add_help_message("native_frame", "Logical versus physical native frames
+
+   The GDSL frame holds logical Value handles, not raw physical
+   addresses and not copies of integer contents. jitthis resolves
+   the current data storage of each Value into an ephemeral void**.
+   A generated load/store may directly access Acorn-managed data.
+
+   // x86-64 System V only. x += y; return x.
+   int x=17; int y=25;
+   Collection frame=[escape_value(x),escape_value(y)];
+   Collection int code=[0x48078B48,0x8B084F8B,0x8B100111,0x9090C300];
+   print(jitthis(code,frame)); // 42
+   print(x);                   // 42
+   y=3;
+   print(jitthis(code,frame)); // 45, x is now 45
+
+   Prefer Collection frame=[...] (or Ptr Value for reference-oriented
+   storage). Explicit Collection Value currently uses sizeof(Value)
+   (188 bytes in the tested build), not sizeof(Ptr) (32 bytes), and
+   fails the frame-column validator. escape_value obtains the Value
+   handle rather than its contents.
+
+   Match slots by Value identity. capture_ptr(value) string comparison
+   works in the prototype but is expensive. Do not snapshot data_ptr
+   at compile time: storage can move and a Value can refer to a new
+   call depth. Keep Values alive and maintain frame ordering.
+
+   Physical storage must remain valid and stable for the entire call.
+   Do not keep physical addresses after return. Pinning, concurrent
+   mutation/recycling, watchers and aliasing need explicit policies;
+   direct stores bypass normal assignment handlers and watchers.
+   Use simple scalar data, private state and no concurrent relocation
+   for now. Never write beyond the actual storage width.");
+
+add_help_message("native_isa", "Instruction encoding and calling conventions
+
+   Verified on x86-64 Linux, System V ABI: framed argument in RDI,
+   signed 32-bit return in EAX; frame slot i is [RDI+i*8].
+   A slot is an 8-byte address, not an 8-byte integer value.
+   mov rax,[rdi+disp32]  : 48 8B 87 disp32 (little endian)
+   mov eax,[rax]        : 8B 00 (load 4-byte GDSL int)
+   mov rdx,[rdi+disp32]  : 48 8B 97 disp32
+   mov [rdx],eax        : 89 02 (store 4-byte GDSL int)
+   mov eax,imm32        : B8 imm32
+   push rax / pop rcx   : 50 / 59
+   add eax,ecx          : 01 C8
+   ret                  : C3
+   nop                  : 90
+
+   Other ABI examples: Windows x64 first pointer in RCX; AArch64
+   first pointer in X0, integer result W0. These are not tested here.
+   Preserve callee-saved registers and stack alignment; external
+   calls introduce additional ABI requirements. Do not execute x86
+   bytes on ARM. Cross-emission is possible; execution is host-only.
+
+   The GDSL emitter packs bytes with &, |, ^, <<, >>; use &255 after
+   right shifts. Integers are 32-bit; shifts must be in range 0..31.
+   For forward branches emit a placeholder displacement, patch it
+   once the destination is known. x86 rel32 = target - (field+4).
+   Append ret and pad to a multiple of 4 bytes with NOPs on x86.
+   Signed idiv must avoid divisor zero and INT_MIN/-1.
+   See help(\"native_example\") for actual GDSL source.");
+
+add_help_message("native_handlers", "Writing a compiler with the interpreting stage
+
+   Define handlers for registered node names in normal GDSL:
+   \"PLUS\" { in interpreting { ... } }
+   Use ctx.node.c0 and ctx.node.c1 for operands, ctx.node.value
+   for the node's Value, ctx.node.scopes.get(0) for an attached
+   body, and ctx.node.children for ordered children.
+   interpret(node) dispatches the I-handler recursively; execut(node)
+   dispatches normal execution. Only use execut at emission time for
+   intentional constant evaluation, e.g. an integer LITERAL, not for
+   runtime expressions. ctx.out carries the native Object.
+   DEBUG_NODE_X and labels(ctx.node.type) help identify node names.
+
+   The prototype uses EAX for expression results. For a binary
+   operator, lower left, push RAX, lower right, pop RCX, combine.
+   For subtraction and comparisons, respect left/right ordering.
+   EQUALS lowers RHS then stores EAX into the LHS frame slot.
+   IF/WHILE/FOR lower conditions, emit conditional jumps, recursively
+   lower scopes and patch branches. Return/padding are a separate
+   emitter finalization step (finish(r) in the larger prototype).
+
+   Tested prototype subset: scalar integer identifier/literal,
+   assignment, + - * / %, & | ^, six signed comparisons,
+   if/else, while, for and simple local declarations. Not a complete
+   compiler; it does not reliably reject all unsupported constructs.
+   Only use audited subset code; add explicit rejection before
+   broader use. Floats, strings, objects, dynamic indexing, arbitrary
+   calls, break/continue and other constructs need their own lowering.
+   I-handler registrations and scratch state must not conflict across
+   compiler modules. Prototype scratch is single-compilation only.
+   The existing M stage is intended for register allocation and E
+   stage has liveness analysis; these are not exposed/used here.
+
+   See help(\"native_example\") for a complete four-handler example.");
+
+add_help_message("native_performance", "Choosing what to compile and measuring it
+
+   First isolate a numeric kernel. Keep strings, dynamic objects,
+   rendering, I/O and orchestration interpreted. Stage inputs into
+   scalar Values, compile once, execute repeatedly, read outputs from
+   those same Values. Maintain independent scratch/frame state for
+   concurrent calls. Compare outputs with the original on edge cases
+   before timing. Use tstart/tstopp and repeated runs; report emission,
+   call overhead, kernel time and whole application time separately.
+
+   Example (Cards, web/cards/website.twg): the calculate_cost search
+   calls cost_budget repeatedly. Keep resource strings and allocation
+   logic interpreted; lower the integer search and budget formulas.
+   Prior x86-64 Linux experiment: 2000 calls ~3.008 s interpreted,
+   ~0.323 s native with wrapper (~9.3x), ~102 ms emission once.
+   These are historical microbenchmarks, not page-render timings.
+   Direct interpreted formula inversion was ~0.382 s. Sigil points
+   native with per-call string packing was slower than interpreted.
+   Batch work across the boundary when possible; don't compile merely
+   because a section contains math.
+
+   Tested bridge currently allocates, copies, protects and frees
+   executable memory for each jitthis; approximate incremental cost
+   ~6.5 us unframed, ~11.2 us with two Values in an interpreted loop.
+   Future executable cache must track code identity/content revision,
+   recycling, concurrency and W^X; physical frames must still be
+   resolved at invocation unless a valid pinning policy exists.
+   These optimizations are proposals, not implemented features.");
+
+add_help_message("native_platforms", "Platform extension and compilation modes
+
+   Acorn supplies logical memory, interpreter, stages and the native
+   bridge. A GDSL module may implement an ISA encoder, calling
+   convention, compiler backend or OS interface without adding a
+   dedicated C++ handler for each operation. Compatible Acorn binary,
+   executable-memory support and correct host ABI are prerequisites.
+
+   // Linux x86-64 ONLY: getpid, syscall number 39.
+   Collection int pidcode=[0x000027B8,0xC3050F00];
+   print(jitthis(pidcode));
+   // mov eax,39; syscall; ret
+   Direct kernel calls are not portable. Library calls require symbol
+   resolution and the relevant ABI; this bridge does not supply a
+   general foreign function interface. Use documented OS interfaces.
+   Native modules have process-level privileges; load trusted modules.
+
+   Code generation can happen now or before later execution (AOT),
+   and a GDSL encoder can emit instructions for a different target.
+   Only logical code/frame metadata may be persisted, never physical
+   frame addresses. A saved native Object requires live/restored
+   compatible Values, frame layout and target ISA/ABI; round-trip
+   persistence of native Objects has not been tested. Standalone
+   executable output also requires an executable format, loader
+   conventions and replacements for Acorn runtime dependencies.
+   No standalone executable writer is included in this interface.");
+
+add_help_message("native_example", "Run via:
+   ./acorn --fatal-errors < examples/native.gld
+   It registers four I-handlers, compiles two assignments, and calls
+   the generated code twice. Expected output: 68, 27.
+   Do not run this on another ISA or ABI. Shared scratch is not reentrant.
+");
+
+// Native/JIT helping handlers
+
+##
+"native" { in helping { resolve_help_message("Object native { ... }
+   Invokes interpreting handlers for the attached scope. Returns Code and Frame.
+   See help(\"native\"), help(\"native_example\")."); }}
+"jitthis" { in helping { resolve_help_message("int jitthis(Collection int code, optional frame)
+   Executes host machine code with optional physical frame.
+   See help(\"jitthis\"), help(\"native_frame\"), help(\"native_isa\")."); }}
 ##
 
 string arg_helptopic = unit_get_arg("--topic=");

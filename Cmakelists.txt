@@ -9,7 +9,7 @@ if(CCACHE_PROGRAM)
     set(CMAKE_CXX_COMPILER_LAUNCHER ${CCACHE_PROGRAM})
 endif()
 
-#add_executable(webcorn main.cpp)
+# add_executable(webcorn main.cpp)
 add_executable(webcorn main.cpp GDSL/mixos-acorn/Acorn-Script.cpp GDSL/mixos-acorn/Acorn-Workshop.cpp)
 add_custom_command(TARGET webcorn POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:webcorn> ${CMAKE_SOURCE_DIR}/webcorn

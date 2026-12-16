@@ -284,17 +284,22 @@ while(0<1) {
                                                 }
                                                 arg = arg.substr(delimat+1);
                                             }
-                                            
-                                            if(typen=="string") {
-                                                *dptr = arg;
-                                            } else if(typen=="int") {
-                                                *dptr = stoi(arg);
-                                            } else if(is_type_immutable_YAPA(typentag)){
-                                                *dptr = retrive_ptr(arg);
-                                            } else {
-                                                arg = "*retrive_ptr('"+capture_ptr(dptr)+"') = "+arg;
-                                                compile_and_run_local(arg);
+
+                                            *dptr = from_string(arg,typentag);
+                                            if(typen=="node") {
+                                                cast_to_Ptr(twig).adopt(*dptr);
                                             }
+                                            
+                                            // if(typen=="string") {
+                                            //     *dptr = arg;
+                                            // } else if(typen=="int") {
+                                            //     *dptr = stoi(arg);
+                                            // } else if(is_type_immutable_YAPA(typentag)){
+                                            //     *dptr = retrive_ptr(arg);
+                                            // } else {
+                                            //     arg = "*retrive_ptr('"+capture_ptr(dptr)+"') = "+arg;
+                                            //     compile_and_run_local(arg);
+                                            // }
                                             setsidx(argchild,getsidx(argchild)+1);
                                         }
                                     }
@@ -672,17 +677,22 @@ while(0<1) {
                                             }
                                             arg = arg.substr(delimat+1);
                                         }
-                                        
-                                        if(typen=="string") {
-                                            *dptr = arg;
-                                        } else if(typen=="int") {
-                                            *dptr = stoi(arg);
-                                        } else if(is_type_immutable_YAPA(typentag)){
-                                            *dptr = retrive_ptr(arg);
-                                        } else {
-                                            arg = "*retrive_ptr('"+capture_ptr(dptr)+"') = "+arg;
-                                            compile_and_run_local(arg);
+
+                                        *dptr = from_string(arg,typentag);
+                                        if(typen=="node") {
+                                            cast_to_Ptr(twig).adopt(*dptr);
                                         }
+                                        
+                                        // if(typen=="string") {
+                                        //     *dptr = arg;
+                                        // } else if(typen=="int") {
+                                        //     *dptr = stoi(arg);
+                                        // } else if(is_type_immutable_YAPA(typentag)){
+                                        //     *dptr = retrive_ptr(arg);
+                                        // } else {
+                                        //     arg = "*retrive_ptr('"+capture_ptr(dptr)+"') = "+arg;
+                                        //     compile_and_run_local(arg);
+                                        // }
                                         setsidx(argchild,getsidx(argchild)+1);
                                     }
                                     }

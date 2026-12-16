@@ -1,9 +1,4 @@
 
-CHECK NEW REMOVE CHANGES!!!
-NEED TO MAKE SURE MAKE_WEAK ON ALL PTRS BEFORE PUSHING INTO SOMETHING THAT MAY INVOLVE REMOVEAL
-SINCE REMOVE NOW RECYCLES!
-
-
 ##
     global string golden_color = " #dea426";
     global string golden_color_L1 = "rgb(235, 175, 47)";
@@ -841,6 +836,7 @@ inlined content_conforming_input {
 }
 
 ##
+    global Object selected_deck = deadptr;
     global Ptr sigils = [
         "Burning": TObject(
             Kind: "Special";
@@ -1341,7 +1337,7 @@ void sigil_browser(Object card, Node reloadable_container) {
                         "onclick" : capture(
                             card,
                             string proplabel ; k,
-                            reloadable_container,
+                            reloadable_container, selected_deck
                         ){
                             sync_with_database;
                             class.try_lock_forever_then {
@@ -1491,7 +1487,7 @@ void renderCard(Object card, Node reloadable_container, int mode) {
                     "onchange" : capture(
                         Ptr oldcard ; card,
                         string myval ; js_capture("this.value"),
-                        reloadable_container
+                        reloadable_container, selected_deck
                     ){
                         sync_with_database;
 
@@ -1655,7 +1651,7 @@ void renderCard(Object card, Node reloadable_container, int mode) {
                 "onchange" : capture(
                     Ptr dest ; v,
                     string myval ; js_capture("this.value"),
-                    reloadable_container
+                    reloadable_container, selected_deck
                 ){
                     sync_with_database;
                     class.try_lock_forever_then {
@@ -1815,19 +1811,19 @@ void renderCard(Object card, Node reloadable_container, int mode) {
                                         "onclick" : "event.stopPropagation();";
                                         "onchange" : capture(
                                             Object ncard ; card,
-                                            type,
+                                            string ftype ; type,
                                             string fselected ; js_capture("this.checked"),
                                             js_do("this.style.opacity = this.checked ? '1' : '0.3';")
                                         ){
                                             sync_with_database;
                                             class.try_lock_forever_then {
                                                 if(fselected=="true") {
-                                                    if(!ncard.Costs.has(type)) {
-                                                        ncard.Costs.put(type,true);
+                                                    if(!ncard.Costs.has(ftype)) {
+                                                        ncard.Costs.put(ftype,true);
                                                     }
                                                 } else {
-                                                    if(ncard.Costs.has(type)) {
-                                                        (&ncard.Costs.get(type)).remove;
+                                                    if(ncard.Costs.has(ftype)) {
+                                                        (&ncard.Costs.get(ftype)).remove;
                                                     }
                                                 }
                                                 class.save;
@@ -1874,7 +1870,7 @@ void renderCard(Object card, Node reloadable_container, int mode) {
                                         "onclick" : "event.stopPropagation();";
                                         "onchange" : capture(
                                             Object ncard ; card,
-                                            type,
+                                            string ftype ; type,
                                             string fselected ; js_capture("this.checked"),
                                             js_do("this.style.opacity = this.checked ? '1' : '0.3';")
                                         ){
@@ -1938,7 +1934,7 @@ void renderCard(Object card, Node reloadable_container, int mode) {
                             text "Apply" {messy_text_theme;}
                             "background-color" : parchment_color;
                             "onclick" : capture(
-                                reloadable_container
+                                reloadable_container, selected_deck
                             ){
                                 if(is_live(reloadable_container)) {
                                     emit_reload(ctx,reloadable_container);
@@ -2005,7 +2001,7 @@ void renderCard(Object card, Node reloadable_container, int mode) {
                                         js_do("event.stopPropagation();"),
                                         Ptr dest ; &card.Sigils.get(k),
                                         string myval ; js_capture("this.value"),
-                                        reloadable_container
+                                        reloadable_container, selected_deck
                                     ){
                                         sync_with_database;
                                         class.try_lock_forever_then {
@@ -2045,7 +2041,7 @@ void renderCard(Object card, Node reloadable_container, int mode) {
                                 "),
                                 card,
                                 string myval ; js_capture("this.value"),
-                                reloadable_container
+                                reloadable_container, selected_deck
                             ){
                                 if(is_live(reloadable_container)) {
                                     emit_block {
@@ -2072,10 +2068,6 @@ void renderCard(Object card, Node reloadable_container, int mode) {
         }
     }
 }
-
-##
-    global Object selected_deck = deadptr;
-##
 
 route "decks" {
 
@@ -2287,7 +2279,7 @@ route "decks" {
                             Ptr userdecks = user.Decks;
                             Ptr target = deadptr;
                             userdecks.do(nptr => {
-                                if(nptr==deck) {
+                                if(nptr==selected_deck) {
                                     target = &nptr;                           
                                     break;
                                 }
@@ -3244,8 +3236,7 @@ route "game" {
                                                 if(is_live(*target)) {
                                                     print(red("Board slot already occupied!"));
                                                 } else {
-                                                    *target = *cardstore;
-                                                    cardstore.remove;
+                                                    *target = myhand.take(getsidx(cardstore));
                                                     the_board.reload;
                                                     emit_js("broadcast(\"RUN "+board_reload_behaviour+"\")");
                                                     world.save;

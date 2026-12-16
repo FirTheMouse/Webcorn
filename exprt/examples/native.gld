@@ -1,0 +1,67 @@
+// Minimal x86-64 System V integer emitter. Trusted code only.
+int pending_word = 0;
+int pending_bits = 0;
+void emit8(Object emitobj, int byte_arg) {
+    pending_word |= (byte_arg & 0xFF) << pending_bits;
+    pending_bits += 8;
+    if(pending_bits==32) {
+        emitobj.Code.push(pending_word);
+        pending_word=0;
+        pending_bits=0;
+    }
+}
+void emit32(Object wordobj, int word_arg) {
+    for(int bshift=0;bshift<32;bshift+=8) { emit8(wordobj,(word_arg >> bshift)&255); }
+}
+int slot(Object slotobj, Value target_value) {
+    string target_key=capture_ptr(target_value);
+    for(int slot_i=0;slot_i<slotobj.Frame.length;slot_i+=1) {
+        if(capture_ptr(slotobj.Frame.get(slot_i))==target_key) { return slot_i; }
+    }
+    assert(false,"Missing frame value: "+target_key);
+    return -1;
+}
+"IDENTIFIER" {
+    in interpreting {
+        Object io = ctx.out;
+        emit8(io,0x48); emit8(io,0x8B); emit8(io,0x87);
+        emit32(io,slot(io,ctx.node.value)*8);
+        emit8(io,0x8B); emit8(io,0x00);
+    }
+}
+"LITERAL" {
+    in interpreting {
+        Object lo = ctx.out;
+        execut(ctx.node);
+        emit8(lo,0xB8); emit32(lo,ctx.node.value.getInt);
+    }
+}
+"PLUS" {
+    in interpreting {
+        Object po = ctx.out;
+        interpret(ctx.node.c0);
+        emit8(po,0x50);
+        interpret(ctx.node.c1);
+        emit8(po,0x59);
+        emit8(po,0x01); emit8(po,0xC8);
+    }
+}
+"EQUALS" {
+    in interpreting {
+        Object eo = ctx.out;
+        interpret(ctx.node.c1);
+        emit8(eo,0x48); emit8(eo,0x8B); emit8(eo,0x97);
+        emit32(eo,slot(eo,ctx.node.c0.value)*8);
+        emit8(eo,0x89); emit8(eo,0x02);
+    }
+}
+int x=17; int y=25;
+Object r = native { x=x+y; y=y+1; };
+emit8(r,0xC3);
+while(pending_bits!=0) {emit8(r,0x90);}
+assert(x==17 && y==25,"native must not execute body");
+jitthis(r.Code,r.Frame);
+assert(x==42 && y==26,"first call");
+jitthis(r.Code,r.Frame);
+assert(x==68 && y==27,"second call");
+print(x,", ",y); // 68, 27

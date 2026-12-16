@@ -284,17 +284,22 @@ while(0<1) {
                                                 }
                                                 arg = arg.substr(delimat+1);
                                             }
-                                            
-                                            if(typen=="string") {
-                                                *dptr = arg;
-                                            } else if(typen=="int") {
-                                                *dptr = stoi(arg);
-                                            } else if(is_type_immutable_YAPA(typentag)){
-                                                *dptr = retrive_ptr(arg);
-                                            } else {
-                                                arg = "*retrive_ptr('"+capture_ptr(dptr)+"') = "+arg;
-                                                compile_and_run_local(arg);
+
+                                            *dptr = from_string(arg,typentag);
+                                            if(typen=="node") {
+                                                cast_to_Ptr(twig).adopt(*dptr);
                                             }
+                                            
+                                            // if(typen=="string") {
+                                            //     *dptr = arg;
+                                            // } else if(typen=="int") {
+                                            //     *dptr = stoi(arg);
+                                            // } else if(is_type_immutable_YAPA(typentag)){
+                                            //     *dptr = retrive_ptr(arg);
+                                            // } else {
+                                            //     arg = "*retrive_ptr('"+capture_ptr(dptr)+"') = "+arg;
+                                            //     compile_and_run_local(arg);
+                                            // }
                                             setsidx(argchild,getsidx(argchild)+1);
                                         }
                                     }
@@ -333,7 +338,6 @@ while(0<1) {
             if(log_verbosity>1) {tstop("request_timer");}
             response = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n";
             write(cfd, response);
-            close(cfd);
             unit_setindex(0);
             cfd = 0;
             continue;
@@ -425,7 +429,6 @@ while(0<1) {
             if(log_verbosity>1) {tstop("request_timer");}
             response = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n";
             write(cfd, response);
-            close(cfd);
             unit_setindex(0);
             cfd = 0;
             continue;
@@ -463,7 +466,6 @@ while(0<1) {
             if(log_verbosity>1) {tstop("request_timer");}
             response = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n";
             write(cfd, response);
-            close(cfd);
             unit_setindex(0);
             cfd = 0;
             continue;
@@ -556,7 +558,6 @@ while(0<1) {
             if(!is_live(page)) {
                 response = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n";
                 write(cfd, response);
-                close(cfd);
                 unit_setindex(0);
                 //print("Unit ",unit_uid," returned 404 from: ",pure_request_path," took ",tstop("request_timer"));
                 cfd = 0;
@@ -676,17 +677,22 @@ while(0<1) {
                                             }
                                             arg = arg.substr(delimat+1);
                                         }
-                                        
-                                        if(typen=="string") {
-                                            *dptr = arg;
-                                        } else if(typen=="int") {
-                                            *dptr = stoi(arg);
-                                        } else if(is_type_immutable_YAPA(typentag)){
-                                            *dptr = retrive_ptr(arg);
-                                        } else {
-                                            arg = "*retrive_ptr('"+capture_ptr(dptr)+"') = "+arg;
-                                            compile_and_run_local(arg);
+
+                                        *dptr = from_string(arg,typentag);
+                                        if(typen=="node") {
+                                            cast_to_Ptr(twig).adopt(*dptr);
                                         }
+                                        
+                                        // if(typen=="string") {
+                                        //     *dptr = arg;
+                                        // } else if(typen=="int") {
+                                        //     *dptr = stoi(arg);
+                                        // } else if(is_type_immutable_YAPA(typentag)){
+                                        //     *dptr = retrive_ptr(arg);
+                                        // } else {
+                                        //     arg = "*retrive_ptr('"+capture_ptr(dptr)+"') = "+arg;
+                                        //     compile_and_run_local(arg);
+                                        // }
                                         setsidx(argchild,getsidx(argchild)+1);
                                     }
                                     }
@@ -772,17 +778,3 @@ while(0<1) {
         thread_sleep;
     }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
